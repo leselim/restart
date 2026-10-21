@@ -1,0 +1,107 @@
+/* ==========================================================================
+   RESTART design tokens
+   Ink on paper, a dark frame, and soft pastel "index card" surfaces.
+   One accent: Resume Blue — the colour of "pick up where you left off".
+   ========================================================================== */
+
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('../assets/fonts/inter-400.woff') format('woff'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap; src: url('../assets/fonts/inter-500.woff') format('woff'); }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('../assets/fonts/inter-600.woff') format('woff'); }
+@font-face { font-family: 'Inter Display'; font-style: normal; font-weight: 600; font-display: swap; src: url('../assets/fonts/inter-display-600.woff') format('woff'); }
+@font-face { font-family: 'Inter Display'; font-style: normal; font-weight: 700; font-display: swap; src: url('../assets/fonts/inter-display-700.woff') format('woff'); }
+@font-face { font-family: 'Inter Display'; font-style: normal; font-weight: 800; font-display: swap; src: url('../assets/fonts/inter-display-800.woff') format('woff'); }
+@font-face { font-family: 'Instrument Serif'; font-style: italic; font-weight: 400; font-display: swap; src: url('../assets/fonts/instrument-serif-italic.woff') format('woff'); }
+
+:root {
+  /* ---- Surfaces ---- */
+  --page: #e9f0f9;            /* the pale blue desk the app sits on */
+  --page-line: #d6e3f3;       /* faint drafting lines on the desk */
+  --frame: #19191b;           /* the dark device frame + rail */
+  --frame-2: #242427;
+  --canvas: #ffffff;
+  --surface-2: #f5f6f8;       /* quiet fills: icon buttons, inputs at rest */
+  --surface-3: #eef0f3;
+
+  /* ---- Ink ---- */
+  --ink: #141416;
+  --ink-2: #3d3d45;
+  --ink-3: #686873;           /* muted text — 5.3:1 on white */
+  --ink-4: #9a9aa4;           /* decorative only, never body text */
+  --line: #ebecef;
+  --line-2: #dfe1e6;
+
+  /* ---- Index-card pastels (course tints) ---- */
+  --sky: #dde9fa;      --sky-strong: #bcd6f6;   --sky-ink: #1f5fae;   --sky-line: #6aa4ec;
+  --lavender: #e5def4; --lavender-ink: #5b3fa6;
+  --mint: #d9eed9;     --mint-ink: #23703b;
+  --butter: #f5eed2;   --butter-ink: #8a5d0b;
+  --rose: #f6e0dc;     --rose-ink: #a33a2d;
+  --cream: #f4ead0;    /* logo tile */
+
+  /* ---- Accent ---- */
+  --accent: #bcd6f6;          /* Resume Blue — primary highlight surface */
+  --accent-hover: #a9caf3;
+  --accent-ink: #12233a;
+
+  /* ---- Status ---- */
+  --good: #23874a;
+  --good-bg: #e2f3e6;
+  --warn: #a8550f;
+  --warn-bg: #fbecd9;
+  --bad: #b3261e;
+  --bad-bg: #fbe4e1;
+  --info: #1f5fae;
+  --info-bg: #e3eefc;
+
+  /* ---- Type ---- */
+  --font-ui: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Inter Display', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+
+  --fs-display: clamp(1.625rem, 1.3rem + 1vw, 1.95rem);  /* page titles */
+  --fs-stat: clamp(1.4rem, 1.2rem + 0.6vw, 1.65rem);
+  --fs-h2: 1.1875rem;   /* 19px section titles */
+  --fs-h3: 1rem;
+  --fs-body: 0.875rem;  /* 14px */
+  --fs-sm: 0.8125rem;   /* 13px */
+  --fs-xs: 0.75rem;     /* 12px */
+  --fs-2xs: 0.6875rem;  /* 11px — table headers, meta */
+
+  /* ---- Space (4px base) ---- */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-7: 28px; --s-8: 32px; --s-10: 40px; --s-12: 48px;
+
+  /* ---- Shape ---- */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;     /* cards */
+  --r-lg: 18px;
+  --r-xl: 24px;     /* canvas */
+  --r-frame: 30px;
+  --r-pill: 999px;
+
+  /* ---- Elevation (sparing) ---- */
+  --shadow-pop: 0 12px 32px -12px rgba(20, 20, 22, 0.22), 0 2px 6px rgba(20, 20, 22, 0.06);
+  --shadow-frame: 0 30px 60px -30px rgba(40, 60, 100, 0.35);
+  --shadow-press: 0 1px 0 rgba(20, 20, 22, 0.06);
+  --focus: 0 0 0 2px var(--canvas), 0 0 0 4px #2f6fd0;
+
+  /* ---- Layout ---- */
+  --rail: 88px;
+  --content-max: 1280px;
+  --reading: 68ch;
+
+  /* ---- Motion ---- */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t-med: 200ms;
+}
+
+@media (max-width: 1100px) {
+  :root { --rail: 72px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-fast: 0ms; --t-med: 0ms; }
+}
+html[data-motion='reduce'] { --t-fast: 0ms; --t-med: 0ms; }

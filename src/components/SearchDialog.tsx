@@ -1,0 +1,132 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDb } from '../lib/store';
+import { navigate } from '../lib/router';
+import { Dialog, StatusBadge } from './ui';
+import { IconLearning, IconSearch, IconTasks, IconThoughts } from './icons';
+
+interface Result {
+  id: string;
+  group: 'Courses' | 'Topics' | 'Tasks' | 'Thoughts';
+  title: string;
+  sub: string;
+  to: string;
+  extra?: React.ReactNode;
+}
+
+export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const db = useDb();
+  const [q, setQ] = useState('');
+  const [active, setActive] = useState(0);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setQ('');
+      setActive(0);
+    }
+  }, [open]);
+
+  const results = useMemo<Result[]>(() => {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return [];
+    const has = (...xs: string[]) => xs.some((x) => x.toLowerCase().includes(needle));
+    const courseOf = (id: string | null) => db.courses.find((c) => c.id === id);
+    const out: Result[] = [];
+    db.courses.filter((c) => has(c.title, c.code, c.description)).forEach((c) => out.push({ id: c.id, group: 'Courses', title: c.title, sub: c.archived ? 'Archived course' : `${db.topics.filter((t) => t.courseId === c.id).length} topics`, to: `/learning/${c.id}` }));
+    db.topics
+      .filter((t) => has(t.title, t.notes, t.position, t.explanation))
+      .slice(0, 12)
+      .forEach((t) => out.push({ id: t.id, group: 'Topics', title: t.title, sub: courseOf(t.courseId)?.title ?? '', to: `/learning/${t.courseId}/topics/${t.id}`, extra: <StatusBadge status={t.status} /> }));
+    db.tasks
+      .filter((t) => t.status === 'open' && has(t.title, t.description))
+      .slice(0, 8)
+      .forEach((t) => out.push({ id: t.id, group: 'Tasks', title: t.title, sub: courseOf(t.courseId)?.title ?? (t.kind === 'personal' ? 'Personal' : 'Study task'), to: '/thoughts?tab=tasks' }));
+    db.thoughts
+      .filter((t) => t.status === 'inbox' && has(t.title, t.description))
+      .slice(0, 8)
+      .forEach((t) => out.push({ id: t.id, group: 'Thoughts', title: t.title, sub: 'Parked thought', to: '/thoughts' }));
+    return out;
+  }, [q, db]);
+
+  useEffect(() => setActive(0), [q]);
+
+  const go = (r: Result) => {
+    onClose();
+    navigate(r.to);
+  };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!results.length) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((a) => (a + 1) % results.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((a) => (a - 1 + results.length) % results.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      go(results[active]);
+    }
+  };
+
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+
+  const icon = (g: Result['group']) => (g === 'Thoughts' ? <IconThoughts size={15} /> : g === 'Tasks' ? <IconTasks size={15} /> : <IconLearning size={15} />);
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Search" description="Courses, topics, notes, tasks and parked thoughts.">
+      <div className="input-group">
+        <IconSearch aria-hidden="true" />
+        <input
+          className="input"
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={onKey}
+          placeholder="Type to search"
+          aria-label="Search"
+          role="combobox"
+          aria-expanded={results.length > 0}
+          aria-controls="search-results"
+          aria-activedescendant={results[active] ? `sr-${results[active].id}` : undefined}
+          data-autofocus
+        />
+      </div>
+      <div className="mt-4" style={{ minHeight: 120 }}>
+        {q.trim() && results.length === 0 && <p className="muted small">Nothing matches “{q.trim()}”.</p>}
+        {!q.trim() && (
+          <p className="muted small">
+            Tip: press <kbd>/</kbd> anywhere to search and <kbd>N</kbd> to park a thought.
+          </p>
+        )}
+        <ul id="search-results" role="listbox" ref={listRef} className="search-results" aria-label="Results">
+          {results.map((r, i) => (
+            <li
+              key={r.group + r.id}
+              id={`sr-${r.id}`}
+              role="option"
+              aria-selected={i === active}
+              data-index={i}
+              className="search-result"
+              onMouseEnter={() => setActive(i)}
+              onClick={() => go(r)}
+            >
+              <span className="tile tile--sm" style={{ background: 'var(--surface-2)' }} aria-hidden="true">
+                {icon(r.group)}
+              </span>
+              <span className="grow">
+                <span className="truncate strong" style={{ display: 'block' }}>{r.title}</span>
+                <span className="xs muted">
+                  {r.group} · {r.sub}
+                </span>
+              </span>
+              {r.extra}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Dialog>
+  );
+}
