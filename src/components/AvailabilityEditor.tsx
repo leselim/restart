@@ -17,7 +17,7 @@ export function AvailabilityEditor({ value, onChange, weekStartsOn = 1 }: { valu
 
   return (
     <div className="avail">
-      <div className="chips" role="group" aria-label="Study days">
+      <div className="chips" role="group" aria-label="Working days">
         {order.map((wd) => (
           <button key={wd} type="button" className="chip" aria-pressed={value.some((w) => w.weekday === wd)} onClick={() => toggle(wd)} aria-label={WEEKDAY_LONG[wd]}>
             {WEEKDAY_SHORT[wd]}

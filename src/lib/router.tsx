@@ -55,7 +55,7 @@ export function href(to: string): string {
   return '#' + (to.startsWith('/') ? to : '/' + to);
 }
 
-/** Match '/learning/:courseId' style patterns. Returns params or null. */
+/** Match '/workspaces/:workspaceId' style patterns. Returns params or null. */
 export function match(pattern: string, path: string): Record<string, string> | null {
   const p = pattern.split('/').filter(Boolean);
   const s = path.split('/').filter(Boolean);

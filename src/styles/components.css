@@ -434,3 +434,14 @@ kbd {
 .stat { display: flex; flex-direction: column; gap: 2px; }
 .stat__value { font-family: var(--font-display); font-size: var(--fs-stat); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .stat__label { font-size: var(--fs-xs); color: var(--ink-3); }
+
+/* A quiet, full-width choice row used inside cards (for example, choosing today's priorities). */
+.menu-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; min-height: 40px; padding: 8px 12px; text-align: left;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--canvas); color: var(--ink);
+  font: inherit; font-size: 14px; cursor: pointer;
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+.menu-row:hover { background: var(--surface-2); border-color: var(--line-2); }
+.menu-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

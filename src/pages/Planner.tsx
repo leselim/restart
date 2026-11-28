@@ -3,7 +3,7 @@ import { useDb, useStore } from '../lib/store';
 import { Link, navigate, useLocation } from '../lib/router';
 import { Page } from '../components/Shell';
 import { EntryDialog, type EntryDraft } from '../components/forms/EntryDialog';
-import { Button, CourseTile, Dialog, EmptyState, IconButton, Menu, Segmented, cx, useConfirm, useToast } from '../components/ui';
+import { Button, WorkspaceTile, Dialog, EmptyState, IconButton, Menu, Segmented, cx, useConfirm, useToast } from '../components/ui';
 import {
   IconCalendarPlus,
   IconCheck,
@@ -50,8 +50,8 @@ export function Planner() {
 
   const weekStart = startOfWeek(anchor, db.preferences.weekStartsOn);
   const dates = view === 'week' ? weekDates(weekStart) : [anchor];
-  const archived = new Set(db.courses.filter((c) => c.archived).map((c) => c.id));
-  const visible = (e: ScheduleEntry) => e.status !== 'rescheduled' && !(e.courseId && archived.has(e.courseId));
+  const archived = new Set(db.workspaces.filter((c) => c.archived).map((c) => c.id));
+  const visible = (e: ScheduleEntry) => e.status !== 'rescheduled' && !(e.workspaceId && archived.has(e.workspaceId));
   const entriesOn = (date: string) => db.schedule.filter((e) => e.date === date && visible(e) && e.status !== 'deferred').sort((a, b) => a.start.localeCompare(b.start));
   const deferred = db.schedule.filter((e) => e.status === 'deferred' && visible(e));
 
@@ -67,11 +67,11 @@ export function Planner() {
     const from = dates.filter((d) => d >= t);
     const p = proposeWeek(db, from, now);
     if (!db.preferences.availability.length) {
-      toast.show('Set your usual study times in Settings first.', { tone: 'error', action: { label: 'Settings', run: () => navigate('/settings') } });
+      toast.show('Set your usual working times in Settings first.', { tone: 'error', action: { label: 'Settings', run: () => navigate('/settings') } });
       return;
     }
     if (!p.length) {
-      toast.show('No free study time left in this view — or nothing left to study.');
+      toast.show('No free time left in this view, or nothing left to study.');
       return;
     }
     setProposal(p);
@@ -131,7 +131,7 @@ export function Planner() {
         <div><dt>Planned</dt><dd className="num">{formatMinutes(plannedMin)}</dd></div>
         <div><dt>Completed</dt><dd className="num">{formatMinutes(doneMin)}</dd></div>
         <div><dt>Available</dt><dd className="num">{availMin ? formatMinutes(availMin) : <Link to="/settings" className="link-btn">Set times</Link>}</dd></div>
-        <div><dt>Missed</dt><dd className="num">{missedCount}{missedCount > 0 && <> · <Link to="/catch-up" className="link-btn">Catch up</Link></>}</dd></div>
+        <div><dt>Missed</dt><dd className="num">{missedCount}{missedCount > 0 && <Link to="/catch-up" className="link-btn dd-link">Catch up</Link>}</dd></div>
       </dl>
 
       <div className={cx('calendar', view === 'week' ? 'calendar--week' : 'calendar--day')}>
@@ -165,23 +165,23 @@ export function Planner() {
                 )}
                 {entries.map((e) => {
                   const st = derivedStatus(e, now);
-                  const course = db.courses.find((c) => c.id === e.courseId);
+                  const workspace = db.workspaces.find((c) => c.id === e.workspaceId);
                   return (
-                    <button key={e.id} type="button" className={cx('cal-entry', `is-${st}`, course && `tint-${course.tint}`)} onClick={() => setDetail(e)} aria-label={`${e.start}, ${e.title}, ${e.durationMinutes} minutes, ${STATUS_TEXT[st]}`}>
+                    <button key={e.id} type="button" className={cx('cal-entry', `is-${st}`, workspace && `tint-${workspace.tint}`)} onClick={() => setDetail(e)} aria-label={`${e.start}, ${e.title}, ${e.durationMinutes} minutes, ${STATUS_TEXT[st]}`}>
                       <span className="cal-entry__time num">{e.start}</span>
                       <span className="cal-entry__title">{e.title}</span>
                       <span className="cal-entry__meta">
                         {formatMinutes(e.durationMinutes)}
-                        {st !== 'planned' && <span className="cal-entry__status"> · {STATUS_TEXT[st]}</span>}
+                        {st !== 'planned' && <span className="cal-entry__status">{STATUS_TEXT[st]}</span>}
                       </span>
                     </button>
                   );
                 })}
                 {view === 'day' && (
                   <div className="day-free">
-                    <h3 className="h-label">Free study time</h3>
+                    <h3 className="h-label">Free time</h3>
                     {windows.length === 0 ? (
-                      <p className="small muted">No usual study time on {d.toLocaleDateString('en-GB', { weekday: 'long' })}s. <Link to="/settings" className="link-btn">Edit availability</Link></p>
+                      <p className="small muted">No usual working time on {d.toLocaleDateString('en-GB', { weekday: 'long' })}s. <Link to="/settings" className="link-btn">Edit availability</Link></p>
                     ) : free.length === 0 ? (
                       <p className="small muted">{date < t ? 'This day has passed.' : 'Fully planned.'}</p>
                     ) : (
@@ -214,13 +214,13 @@ export function Planner() {
           </div>
           <ul className="list list--boxed">
             {deferred.map((e) => {
-              const course = db.courses.find((c) => c.id === e.courseId);
+              const workspace = db.workspaces.find((c) => c.id === e.workspaceId);
               return (
                 <li key={e.id} className="list-item">
-                  <CourseTile course={course} size="sm" dark />
+                  <WorkspaceTile workspace={workspace} size="sm" dark />
                   <div className="grow">
                     <p className="small strong truncate">{e.title}</p>
-                    <p className="xs muted">Originally {formatDay(e.date)} · {formatMinutes(e.durationMinutes)}</p>
+                    <p className="xs muted inline-meta"><span>Originally {formatDay(e.date)}</span><span>{formatMinutes(e.durationMinutes)}</span></p>
                   </div>
                   <Button size="sm" variant="outline" onClick={() => {
                     const slot = suggestSlot(db.schedule, db.preferences.availability, e.durationMinutes, t, 14, now);
@@ -251,7 +251,7 @@ export function Planner() {
         open={!!proposal}
         onClose={() => setProposal(null)}
         title="Fill free time"
-        description="Sessions proposed from your usual study times and your study order. Nothing already planned is changed."
+        description="Sessions proposed from your usual working times and your priority order. Nothing already planned is changed."
         size="wide"
         footer={
           <>
@@ -289,7 +289,7 @@ function nextDraft(db: ReturnType<typeof useDb>, from: string, now: Date): Parti
 function EntryDetail({ entry, onClose, onEdit, onComplete, onSkip, onDefer, onDelete }: { entry: ScheduleEntry; onClose: () => void; onEdit: (e: ScheduleEntry) => void; onComplete: (e: ScheduleEntry) => void; onSkip: (e: ScheduleEntry) => void; onDefer: (e: ScheduleEntry) => void; onDelete: (e: ScheduleEntry) => void }) {
   const db = useDb();
   const st = derivedStatus(entry);
-  const course = db.courses.find((c) => c.id === entry.courseId);
+  const workspace = db.workspaces.find((c) => c.id === entry.workspaceId);
   const topic = db.topics.find((t) => t.id === entry.topicId);
   const open = st === 'planned' || st === 'in_progress' || st === 'missed';
   return (
@@ -297,7 +297,7 @@ function EntryDetail({ entry, onClose, onEdit, onComplete, onSkip, onDefer, onDe
       open
       onClose={onClose}
       title={entry.title}
-      description={`${formatDay(entry.date, { withYear: false })} · ${entry.start}–${minutesToClock(Number(entry.start.slice(0, 2)) * 60 + Number(entry.start.slice(3)) + entry.durationMinutes)} · ${formatMinutes(entry.durationMinutes)}`}
+      description={`${formatDay(entry.date, { withYear: false })}, ${entry.start} to ${minutesToClock(Number(entry.start.slice(0, 2)) * 60 + Number(entry.start.slice(3)) + entry.durationMinutes)} (${formatMinutes(entry.durationMinutes)})`}
       size="narrow"
       footer={
         <>
@@ -309,9 +309,9 @@ function EntryDetail({ entry, onClose, onEdit, onComplete, onSkip, onDefer, onDe
     >
       <dl className="meta">
         <dt>Status</dt>
-        <dd>{STATUS_TEXT[st]}{entry.origin === 'catchup' ? ' · from catch-up' : ''}</dd>
-        {course && (<><dt>Course</dt><dd>{course.title}</dd></>)}
-        {topic && (<><dt>Topic</dt><dd><Link to={`/learning/${topic.courseId}/topics/${topic.id}`} className="link-btn">{topic.title}</Link>{topic.position ? ` · at ${topic.position}` : ''}</dd></>)}
+        <dd>{STATUS_TEXT[st]}{entry.origin === 'catchup' ? ', from catch-up' : ''}</dd>
+        {workspace && (<><dt>Workspace</dt><dd>{workspace.title}</dd></>)}
+        {topic && (<><dt>Topic</dt><dd><Link to={`/workspaces/${topic.workspaceId}/topics/${topic.id}`} className="link-btn">{topic.title}</Link>{topic.position ? `, at ${topic.position}` : ''}</dd></>)}
         <dt>Importance</dt>
         <dd style={{ textTransform: 'capitalize' }}>{entry.importance}</dd>
       </dl>

@@ -1,12 +1,12 @@
 import { useEffect, useId } from 'react';
 import { z } from 'zod';
-import type { Module, Topic, TopicStatus } from '../../lib/types';
+import type { Section, Topic, TopicStatus } from '../../lib/types';
 import { requiredText, useZodForm } from '../../lib/forms';
 import { Button, Dialog, Field, STATUS_LABEL } from '../ui';
 
 const schema = z.object({
   title: requiredText('Topic name', 120),
-  moduleId: z.string().min(1, 'Choose a module'),
+  sectionId: z.string().min(1, 'Choose a section'),
   position: z.string().max(160),
   estimateMinutes: z.coerce.number({ invalid_type_error: 'Enter minutes' }).int('Whole minutes').min(5, 'At least 5 minutes').max(600, 'At most 600 minutes'),
   status: z.enum(['not_started', 'in_progress', 'needs_review', 'completed']),
@@ -18,29 +18,29 @@ export function TopicFormDialog({
   open,
   onClose,
   onSubmit,
-  modules,
-  defaultModuleId,
+  sections,
+  defaultSectionId,
   initial,
   defaultMinutes,
 }: {
   open: boolean;
   onClose: () => void;
   onSubmit: (v: TopicFormValues) => void;
-  modules: Module[];
-  defaultModuleId?: string;
+  sections: Section[];
+  defaultSectionId?: string;
   initial?: Topic;
   defaultMinutes: number;
 }) {
   const id = useId();
-  const blank = { title: '', moduleId: defaultModuleId ?? modules[0]?.id ?? '', position: '', estimateMinutes: String(defaultMinutes) as unknown as number, status: 'not_started' as TopicStatus };
+  const blank = { title: '', sectionId: defaultSectionId ?? sections[0]?.id ?? '', position: '', estimateMinutes: String(defaultMinutes) as unknown as number, status: 'not_started' as TopicStatus };
   const form = useZodForm(schema, blank);
 
   useEffect(() => {
     if (!open) return;
     form.reset(
       initial
-        ? { title: initial.title, moduleId: initial.moduleId, position: initial.position, estimateMinutes: initial.estimateMinutes, status: initial.status }
-        : { ...blank, moduleId: defaultModuleId ?? modules[0]?.id ?? '' },
+        ? { title: initial.title, sectionId: initial.sectionId, position: initial.position, estimateMinutes: initial.estimateMinutes, status: initial.status }
+        : { ...blank, sectionId: defaultSectionId ?? sections[0]?.id ?? '' },
     );
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -67,9 +67,9 @@ export function TopicFormDialog({
           <input id={`${id}-t`} className="input" value={form.values.title} onChange={(e) => form.set('title', e.target.value)} onBlur={() => form.touch('title')} aria-invalid={!!form.errors.title} placeholder="e.g. Recursion" data-autofocus />
         </Field>
         <div className="form-grid">
-          <Field label="Module" htmlFor={`${id}-m`} error={form.errors.moduleId}>
-            <select id={`${id}-m`} className="select" value={form.values.moduleId} onChange={(e) => form.set('moduleId', e.target.value)}>
-              {modules.map((m) => (
+          <Field label="Section" htmlFor={`${id}-m`} error={form.errors.sectionId}>
+            <select id={`${id}-m`} className="select" value={form.values.sectionId} onChange={(e) => form.set('sectionId', e.target.value)}>
+              {sections.map((m) => (
                 <option key={m.id} value={m.id}>{m.title}</option>
               ))}
             </select>

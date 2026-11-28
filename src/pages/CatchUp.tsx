@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useDb, useStore } from '../lib/store';
 import { Link, navigate } from '../lib/router';
 import { Page } from '../components/Shell';
-import { Button, CourseTile, EmptyState, Field, Segmented, cx, useToast } from '../components/ui';
+import { Button, WorkspaceTile, EmptyState, Field, Segmented, cx, useToast } from '../components/ui';
 import { IconAlert, IconCheckCircle, IconDefer, IconInfo, IconPlanner } from '../components/icons';
 import { applyPlan, buildPlan, collectBacklog, type BacklogItem, type Decision } from '../lib/logic/catchup';
 import { weeklyAvailableMinutes } from '../lib/logic/schedule';
@@ -79,7 +79,7 @@ export function CatchUp() {
     return (
       <Page title="Catch-up">
         <EmptyState icon={<IconCheckCircle />} title="Nothing to catch up on" action={<Link to="/planner" className="btn btn--outline">Open planner</Link>}>
-          No missed sessions, and no study tasks due in the next {days} days that aren’t already planned. You’re on track.
+          No missed sessions, and no tasks due in the next {days} days that aren’t already planned. You’re on track.
         </EmptyState>
       </Page>
     );
@@ -92,7 +92,7 @@ export function CatchUp() {
           <section aria-labelledby="cu-1">
             <div className="section__head">
               <h2 id="cu-1"><span className="step-num">1</span> What’s unfinished</h2>
-              <span className="xs muted num">{backlog.length} item{backlog.length === 1 ? '' : 's'} · {formatMinutes(backlog.reduce((s, b) => s + b.minutes, 0))}</span>
+              <span className="xs muted num inline-meta"><span>{backlog.length} item{backlog.length === 1 ? '' : 's'}</span><span>{formatMinutes(backlog.reduce((s, b) => s + b.minutes, 0))}</span></span>
             </div>
             <p className="xs muted" style={{ marginTop: -6, marginBottom: 12 }}>
               Ordered by: overdue first, then nearest due date, importance, how many topics it unlocks, and when it was first planned. Prerequisites come before the topics that depend on them.
@@ -115,10 +115,10 @@ export function CatchUp() {
               </fieldset>
               {hasAvailability ? (
                 <fieldset>
-                  <legend className="field__label" style={{ marginBottom: 8 }}>Daily study time</legend>
+                  <legend className="field__label" style={{ marginBottom: 8 }}>Daily time</legend>
                   <Segmented
                     name="cu-l"
-                    label="Daily study time"
+                    label="Daily time"
                     value={limitMode}
                     onChange={setLimitMode}
                     options={[{ value: 'availability', label: `My usual times (${formatMinutes(weeklyAvailableMinutes(db.preferences.availability))}/week)` }, { value: 'custom', label: 'Less than usual' }]}
@@ -128,13 +128,13 @@ export function CatchUp() {
                 <div className="notice notice--info">
                   <IconInfo aria-hidden="true" />
                   <div className="notice__body">
-                    You haven’t set your usual study times, so tell us roughly how much you have each day. <Link to="/settings" className="link-btn">Set your availability</Link> for better plans.
+                    You haven’t set your usual working times, so tell us roughly how much you have each day. <Link to="/settings" className="link-btn">Set your availability</Link> for better plans.
                   </div>
                 </div>
               )}
               {useLimit && (
                 <div className="form-grid">
-                  <Field label="Minutes per day, at most" htmlFor="cu-min" hint="Be honest — a plan you can keep beats an ambitious one.">
+                  <Field label="Minutes per day, at most" htmlFor="cu-min" hint="Be honest. A plan you can keep beats an ambitious one.">
                     <input id="cu-min" className="input num" type="number" min={10} max={480} step={5} value={dailyLimit} onChange={(e) => setDailyLimit(e.target.value)} />
                   </Field>
                   {!hasAvailability && (
@@ -180,13 +180,13 @@ export function CatchUp() {
                   <ul className="stack gap-1">
                     {ps.map((p) => {
                       const item = itemByKey.get(p.key);
-                      const course = db.courses.find((c) => c.id === item?.courseId);
+                      const workspace = db.workspaces.find((c) => c.id === item?.workspaceId);
                       return (
                         <li key={p.key + p.part} className="plan-slot">
                           <span className="num xs plan-slot__time">{p.start}</span>
                           <span className="grow small truncate">{p.title}</span>
                           <span className="xs muted num">{formatMinutes(p.minutes)}</span>
-                          {course && <CourseTile course={course} size="sm" />}
+                          {workspace && <WorkspaceTile workspace={workspace} size="sm" />}
                         </li>
                       );
                     })}
@@ -212,16 +212,16 @@ export function CatchUp() {
 
 function BacklogRow({ item, rank, decision, onDecide, unplaced }: { item: BacklogItem; rank: number; decision: Decision; onDecide: (d: Decision) => void; unplaced?: string }) {
   const db = useDb();
-  const course = db.courses.find((c) => c.id === item.courseId);
+  const workspace = db.workspaces.find((c) => c.id === item.workspaceId);
   return (
     <li className={cx('backlog-row', (decision === 'defer' || decision === 'remove') && 'is-muted')}>
       <span className="backlog-row__rank num" aria-hidden="true">{rank}</span>
       <div className="grow stack gap-2" style={{ minWidth: 0 }}>
         <div className="row gap-2 wrap">
-          {course && <CourseTile course={course} size="sm" dark />}
+          {workspace && <WorkspaceTile workspace={workspace} size="sm" dark />}
           <div className="grow" style={{ minWidth: 160 }}>
             <p className="strong small">{item.title}</p>
-            <p className="xs muted">{item.kind === 'entry' ? 'Missed session' : 'Study task'} · {formatMinutes(item.minutes)}{course ? ` · ${course.code}` : ''}</p>
+            <p className="xs muted inline-meta"><span>{item.kind === 'entry' ? 'Missed session' : 'Task'}</span><span>{formatMinutes(item.minutes)}</span>{workspace && <span>{workspace.code}</span>}</p>
           </div>
         </div>
         <ul className="reasons" aria-label="Why it ranks here">
@@ -240,10 +240,10 @@ function CapacityBar({ workload, capacity }: { workload: number; capacity: numbe
   const over = workload > capacity;
   const pct = capacity ? Math.min(100, (workload / capacity) * 100) : 100;
   return (
-    <div className="capacity" role="img" aria-label={`Work kept: ${formatMinutes(workload)}. Free study time: ${formatMinutes(capacity)}.`}>
+    <div className="capacity" role="img" aria-label={`Work kept: ${formatMinutes(workload)}. Free time: ${formatMinutes(capacity)}.`}>
       <div className="row between small">
         <span><span className="strong num">{formatMinutes(workload)}</span> <span className="muted">to fit</span></span>
-        <span><span className="strong num">{formatMinutes(capacity)}</span> <span className="muted">free study time</span></span>
+        <span><span className="strong num">{formatMinutes(capacity)}</span> <span className="muted">free time</span></span>
       </div>
       <div className={cx('capacity__bar', over && 'is-over')}>
         <span style={{ width: `${pct}%` }} />

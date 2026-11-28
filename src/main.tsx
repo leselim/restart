@@ -7,6 +7,7 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/components.css';
 import './styles/pages.css';
+import './styles/refine.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');

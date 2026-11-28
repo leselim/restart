@@ -3,8 +3,9 @@
 import { z } from 'zod';
 import type { Database, Preferences } from '../types';
 import { isValidClock, isValidLocalDate } from '../dates';
+import { migrateRaw, SCHEMA_VERSION } from './migrate';
 
-export const SCHEMA_VERSION = 1;
+export { SCHEMA_VERSION };
 
 const id = z.string().min(1);
 const iso = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'Invalid timestamp');
@@ -25,7 +26,7 @@ export const availabilitySchema = z.object({
 
 export const preferencesSchema = z.object({
   displayName: text,
-  studying: text,
+  workingOn: text,
   goals: z.array(z.string()).catch([]),
   availability: z.array(availabilitySchema).catch([]),
   sessionMinutes: z.number().int().min(10).max(240).catch(45),
@@ -35,11 +36,15 @@ export const preferencesSchema = z.object({
   onboarded: z.boolean().catch(false),
 });
 
-export const courseSchema = z.object({
+export const workspaceSchema = z.object({
   id,
   title: z.string().min(1),
+  kind: z.enum(['general', 'learning']).catch('general'),
   code: text,
   description: text,
+  goal: text,
+  deadline: localDate.nullable().catch(null),
+  notes: text,
   tint,
   archived: z.boolean().catch(false),
   order: z.number().catch(0),
@@ -48,14 +53,14 @@ export const courseSchema = z.object({
   sample,
 });
 
-export const moduleSchema = z.object({ id, courseId: id, title: z.string().min(1), order: z.number().catch(0), sample });
+export const sectionSchema = z.object({ id, workspaceId: id, title: z.string().min(1), order: z.number().catch(0), sample });
 
 const resourceSchema = z.object({ id, label: text, url: text });
 
 export const topicSchema = z.object({
   id,
-  courseId: id,
-  moduleId: id,
+  workspaceId: id,
+  sectionId: id,
   title: z.string().min(1),
   status: z.enum(['not_started', 'in_progress', 'needs_review', 'completed']).catch('not_started'),
   understanding,
@@ -74,13 +79,14 @@ export const topicSchema = z.object({
 
 export const checkpointSchema = z.object({
   id,
-  courseId: id,
-  topicId: id,
+  workspaceId: z.string().nullable().catch(null),
+  topicId: z.string().nullable().catch(null),
+  taskId: z.string().nullable().catch(null),
   sessionId: z.string().nullable().catch(null),
   position: text,
   covered: text,
-  understood: text,
-  confusing: text,
+  completed: text,
+  unresolved: text,
   nextAction: text,
   understanding,
   resourceUrl: text,
@@ -96,9 +102,10 @@ const conceptSchema = z.object({ id, label: z.string(), level: z.enum(['understo
 
 export const sessionSchema = z.object({
   id,
-  courseId: id,
-  topicId: id,
-  task: text,
+  workspaceId: z.string().nullable().catch(null),
+  topicId: z.string().nullable().catch(null),
+  taskId: z.string().nullable().catch(null),
+  label: text,
   objective: text,
   startedAt: iso,
   endedAt: iso,
@@ -110,13 +117,14 @@ export const sessionSchema = z.object({
   sample,
 });
 
-const draftSchema = z.object({ covered: text, understood: text, confusing: text, position: text, nextAction: text });
+const draftSchema = z.object({ covered: text, completed: text, unresolved: text, position: text, nextAction: text });
 
 export const activeSessionSchema = z.object({
   id,
-  courseId: id,
-  topicId: id,
-  task: text,
+  workspaceId: z.string().nullable().catch(null),
+  topicId: z.string().nullable().catch(null),
+  taskId: z.string().nullable().catch(null),
+  label: text,
   objective: text,
   startedAt: iso,
   pausedAt: iso.nullable().catch(null),
@@ -127,7 +135,7 @@ export const activeSessionSchema = z.object({
   scheduleEntryId: z.string().nullable().catch(null),
   phase: z.enum(['active', 'wrapping']).catch('active'),
   endedAt: iso.nullable().catch(null),
-  draft: draftSchema.catch({ covered: '', understood: '', confusing: '', position: '', nextAction: '' }),
+  draft: draftSchema.catch({ covered: '', completed: '', unresolved: '', position: '', nextAction: '' }),
   updatedAt: iso,
 });
 
@@ -135,9 +143,10 @@ export const taskSchema = z.object({
   id,
   title: z.string().min(1),
   description: text,
-  kind: z.enum(['study', 'personal']).catch('study'),
-  courseId: z.string().nullable().catch(null),
+  workspaceId: z.string().nullable().catch(null),
+  sectionId: z.string().nullable().catch(null),
   topicId: z.string().nullable().catch(null),
+  priorityDate: localDate.nullable().catch(null),
   importance,
   estimateMinutes: z.number().int().min(5).max(600).catch(30),
   dueDate: localDate.nullable().catch(null),
@@ -152,7 +161,7 @@ export const thoughtSchema = z.object({
   id,
   title: z.string().min(1),
   description: text,
-  category: z.enum(['personal', 'study', 'idea']).catch('personal'),
+  category: z.enum(['personal', 'work', 'idea', 'choice']).catch('personal'),
   dueDate: localDate.nullable().catch(null),
   status: z.enum(['inbox', 'scheduled', 'done', 'archived']).catch('inbox'),
   createdAt: iso,
@@ -161,13 +170,24 @@ export const thoughtSchema = z.object({
   sample,
 });
 
+const count = z.number().int().min(0).max(1000).catch(0);
+export const resetSchema = z.object({
+  id,
+  createdAt: iso,
+  tasks: count,
+  focusTasks: count,
+  choices: count,
+  ideas: count,
+  released: count,
+});
+
 export const scheduleSchema = z.object({
   id,
   date: localDate,
   start: clock,
   durationMinutes: z.number().int().min(5).max(600),
   title: z.string().min(1),
-  courseId: z.string().nullable().catch(null),
+  workspaceId: z.string().nullable().catch(null),
   topicId: z.string().nullable().catch(null),
   taskId: z.string().nullable().catch(null),
   importance,
@@ -182,7 +202,7 @@ export const scheduleSchema = z.object({
 export const deadlineSchema = z.object({
   id,
   title: z.string().min(1),
-  courseId: z.string().nullable().catch(null),
+  workspaceId: z.string().nullable().catch(null),
   dueDate: localDate,
   importance,
   done: z.boolean().catch(false),
@@ -204,7 +224,7 @@ export const reflectionSchema = z.object({
 export function defaultPreferences(): Preferences {
   return {
     displayName: '',
-    studying: '',
+    workingOn: '',
     goals: [],
     availability: [],
     sessionMinutes: 45,
@@ -219,8 +239,8 @@ export function emptyDatabase(now: Date = new Date()): Database {
   return {
     version: SCHEMA_VERSION,
     preferences: defaultPreferences(),
-    courses: [],
-    modules: [],
+    workspaces: [],
+    sections: [],
     topics: [],
     checkpoints: [],
     sessions: [],
@@ -230,6 +250,7 @@ export function emptyDatabase(now: Date = new Date()): Database {
     schedule: [],
     deadlines: [],
     reflections: [],
+    resets: [],
     meta: { createdAt: now.toISOString(), sampleLoaded: false, lastOpenedAt: null },
   };
 }
@@ -257,7 +278,7 @@ function parseList<S extends z.ZodTypeAny>(raw: unknown, schema: S, label: strin
     }
     const recId = (r.data as { id?: string }).id;
     if (recId && seen.has(recId)) {
-      dropped++; // duplicate id — keep the first
+      dropped++; // duplicate id, keep the first
       continue;
     }
     if (recId) seen.add(recId);
@@ -277,7 +298,7 @@ export function parseDatabase(raw: unknown, now: Date = new Date()): ParseResult
   if (!raw || typeof raw !== 'object') {
     return { db: base, dropped: 0, problems: ['No readable workspace data'] };
   }
-  const input = migrate(raw as Record<string, unknown>, problems);
+  const { data: input, from: migratedFrom } = migrateRaw(raw as Record<string, unknown>, problems);
   let dropped = 0;
   const list = <S extends z.ZodTypeAny>(key: string, schema: S): z.output<S>[] => {
     const r = parseList(input[key], schema, key, problems);
@@ -289,8 +310,8 @@ export function parseDatabase(raw: unknown, now: Date = new Date()): ParseResult
   const db: Database = {
     version: SCHEMA_VERSION,
     preferences: prefs.success ? prefs.data : base.preferences,
-    courses: list('courses', courseSchema),
-    modules: list('modules', moduleSchema),
+    workspaces: list('workspaces', workspaceSchema),
+    sections: list('sections', sectionSchema),
     topics: list('topics', topicSchema),
     checkpoints: list('checkpoints', checkpointSchema),
     sessions: list('sessions', sessionSchema),
@@ -300,10 +321,12 @@ export function parseDatabase(raw: unknown, now: Date = new Date()): ParseResult
     schedule: list('schedule', scheduleSchema),
     deadlines: list('deadlines', deadlineSchema),
     reflections: list('reflections', reflectionSchema),
+    resets: list('resets', resetSchema),
     meta: {
       createdAt: typeof (input.meta as { createdAt?: unknown })?.createdAt === 'string' ? (input.meta as { createdAt: string }).createdAt : base.meta.createdAt,
       sampleLoaded: Boolean((input.meta as { sampleLoaded?: unknown })?.sampleLoaded),
       lastOpenedAt: null,
+      ...(migratedFrom < SCHEMA_VERSION ? { migratedFrom } : typeof (input.meta as { migratedFrom?: unknown })?.migratedFrom === 'number' ? { migratedFrom: (input.meta as { migratedFrom: number }).migratedFrom } : {}),
     },
   };
   if (!prefs.success) problems.push('preferences: reset to defaults');
@@ -315,46 +338,34 @@ export function parseDatabase(raw: unknown, now: Date = new Date()): ParseResult
   }
 
   // Referential integrity: drop children whose parents no longer exist.
-  const courseIds = new Set(db.courses.map((c) => c.id));
-  db.modules = db.modules.filter((m) => courseIds.has(m.courseId));
-  const moduleIds = new Set(db.modules.map((m) => m.id));
-  db.topics = db.topics.filter((t) => courseIds.has(t.courseId) && moduleIds.has(t.moduleId));
+  const workspaceIds = new Set(db.workspaces.map((c) => c.id));
+  db.sections = db.sections.filter((m) => workspaceIds.has(m.workspaceId));
+  const sectionIds = new Set(db.sections.map((m) => m.id));
+  db.topics = db.topics.filter((t) => workspaceIds.has(t.workspaceId) && sectionIds.has(t.sectionId));
   const topicIds = new Set(db.topics.map((t) => t.id));
   db.topics.forEach((t) => (t.prerequisiteIds = t.prerequisiteIds.filter((p) => topicIds.has(p) && p !== t.id)));
-  db.checkpoints = db.checkpoints.filter((c) => topicIds.has(c.topicId));
-  db.sessions = db.sessions.filter((s) => topicIds.has(s.topicId));
-  if (db.activeSession && !topicIds.has(db.activeSession.topicId)) {
-    db.activeSession = null;
-    problems.push('activeSession: its topic no longer exists');
-  }
+  const taskIds = new Set(db.tasks.map((t) => t.id));
+  // Records keep their history. A reference to something that is gone is cleared, never the record itself.
+  const clean = (r: { workspaceId: string | null; topicId: string | null; taskId?: string | null }) => {
+    if (r.workspaceId && !workspaceIds.has(r.workspaceId)) r.workspaceId = null;
+    if (r.topicId && !topicIds.has(r.topicId)) r.topicId = null;
+    if (r.taskId && !taskIds.has(r.taskId)) r.taskId = null;
+  };
+  db.checkpoints.forEach(clean);
+  db.sessions.forEach(clean);
+  if (db.activeSession) clean(db.activeSession);
   db.schedule.forEach((e) => {
-    if (e.courseId && !courseIds.has(e.courseId)) e.courseId = null;
+    if (e.workspaceId && !workspaceIds.has(e.workspaceId)) e.workspaceId = null;
     if (e.topicId && !topicIds.has(e.topicId)) e.topicId = null;
   });
   db.tasks.forEach((t) => {
-    if (t.courseId && !courseIds.has(t.courseId)) t.courseId = null;
+    if (t.workspaceId && !workspaceIds.has(t.workspaceId)) t.workspaceId = null;
     if (t.topicId && !topicIds.has(t.topicId)) t.topicId = null;
+    if (t.sectionId && !sectionIds.has(t.sectionId)) t.sectionId = null;
   });
   db.deadlines.forEach((d) => {
-    if (d.courseId && !courseIds.has(d.courseId)) d.courseId = null;
+    if (d.workspaceId && !workspaceIds.has(d.workspaceId)) d.workspaceId = null;
   });
 
   return { db, dropped, problems };
-}
-
-/** Bring older payloads up to the current shape. Version 0 = pre-versioned drafts. */
-function migrate(raw: Record<string, unknown>, problems: string[]): Record<string, unknown> {
-  const version = typeof raw.version === 'number' ? raw.version : 0;
-  if (version > SCHEMA_VERSION) {
-    problems.push(`Data was saved by a newer version of RESTART (v${version}); reading what is compatible`);
-  }
-  if (version === 0) {
-    // v0 stored the active session under "currentSession" and thoughts under "parkingLot".
-    return {
-      ...raw,
-      activeSession: raw.activeSession ?? raw.currentSession ?? null,
-      thoughts: raw.thoughts ?? raw.parkingLot ?? [],
-    };
-  }
-  return raw;
 }

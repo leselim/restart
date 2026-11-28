@@ -1,6 +1,6 @@
 import type { Database, ScheduleEntry, Task } from '../src/lib/types';
 import { emptyDatabase } from '../src/lib/data/schema';
-import { addTopic, createCourse, updatePreferences } from '../src/lib/data/mutations';
+import { addTopic, createWorkspace, updatePreferences } from '../src/lib/data/mutations';
 import { at } from '../src/lib/dates';
 
 /** Wednesday 21 October 2026, 10:00 local time. */
@@ -22,16 +22,16 @@ export function baseDb(): Database {
   return db;
 }
 
-export function withCourse(db: Database, title: string, topics: string[]) {
-  const { db: d1, course, module } = createCourse(db, { title, code: '', description: '', tint: 'sky' }, NOW);
+export function withWorkspace(db: Database, title: string, topics: string[]) {
+  const { db: d1, workspace, section } = createWorkspace(db, { title, kind: 'learning', tint: 'sky' }, NOW);
   let d = d1;
   const ids: string[] = [];
   for (const t of topics) {
-    const r = addTopic(d, course.id, { title: t, moduleId: module.id }, NOW);
+    const r = addTopic(d, workspace.id, { title: t, sectionId: section!.id }, NOW);
     d = r.db;
     ids.push(r.topic.id);
   }
-  return { db: d, courseId: course.id, moduleId: module.id, topicIds: ids };
+  return { db: d, workspaceId: workspace.id, sectionId: section!.id, topicIds: ids };
 }
 
 let n = 0;
@@ -40,7 +40,7 @@ export function entry(partial: Partial<ScheduleEntry> & Pick<ScheduleEntry, 'dat
     id: `e${++n}`,
     durationMinutes: 45,
     title: 'Session',
-    courseId: null,
+    workspaceId: null,
     topicId: null,
     taskId: null,
     importance: 'medium',
@@ -57,8 +57,9 @@ export function task(partial: Partial<Task> & Pick<Task, 'title'>): Task {
   return {
     id: `t${++n}`,
     description: '',
-    kind: 'study',
-    courseId: null,
+    sectionId: null,
+    priorityDate: null,
+    workspaceId: null,
     topicId: null,
     importance: 'medium',
     estimateMinutes: 30,

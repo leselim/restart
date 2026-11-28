@@ -6,7 +6,7 @@ import { IconLearning, IconSearch, IconTasks, IconThoughts } from './icons';
 
 interface Result {
   id: string;
-  group: 'Courses' | 'Topics' | 'Tasks' | 'Thoughts';
+  group: 'Workspaces' | 'Topics' | 'Tasks' | 'Thoughts';
   title: string;
   sub: string;
   to: string;
@@ -30,17 +30,17 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
     const needle = q.trim().toLowerCase();
     if (!needle) return [];
     const has = (...xs: string[]) => xs.some((x) => x.toLowerCase().includes(needle));
-    const courseOf = (id: string | null) => db.courses.find((c) => c.id === id);
+    const workspaceOf = (id: string | null) => db.workspaces.find((c) => c.id === id);
     const out: Result[] = [];
-    db.courses.filter((c) => has(c.title, c.code, c.description)).forEach((c) => out.push({ id: c.id, group: 'Courses', title: c.title, sub: c.archived ? 'Archived course' : `${db.topics.filter((t) => t.courseId === c.id).length} topics`, to: `/learning/${c.id}` }));
+    db.workspaces.filter((c) => has(c.title, c.code, c.description)).forEach((c) => out.push({ id: c.id, group: 'Workspaces', title: c.title, sub: c.archived ? 'Archived workspace' : `${db.topics.filter((t) => t.workspaceId === c.id).length} topics`, to: `/workspaces/${c.id}` }));
     db.topics
       .filter((t) => has(t.title, t.notes, t.position, t.explanation))
       .slice(0, 12)
-      .forEach((t) => out.push({ id: t.id, group: 'Topics', title: t.title, sub: courseOf(t.courseId)?.title ?? '', to: `/learning/${t.courseId}/topics/${t.id}`, extra: <StatusBadge status={t.status} /> }));
+      .forEach((t) => out.push({ id: t.id, group: 'Topics', title: t.title, sub: workspaceOf(t.workspaceId)?.title ?? '', to: `/workspaces/${t.workspaceId}/topics/${t.id}`, extra: <StatusBadge status={t.status} /> }));
     db.tasks
       .filter((t) => t.status === 'open' && has(t.title, t.description))
       .slice(0, 8)
-      .forEach((t) => out.push({ id: t.id, group: 'Tasks', title: t.title, sub: courseOf(t.courseId)?.title ?? (t.kind === 'personal' ? 'Personal' : 'Study task'), to: '/thoughts?tab=tasks' }));
+      .forEach((t) => out.push({ id: t.id, group: 'Tasks', title: t.title, sub: workspaceOf(t.workspaceId)?.title ?? 'No workspace', to: '/thoughts?tab=tasks' }));
     db.thoughts
       .filter((t) => t.status === 'inbox' && has(t.title, t.description))
       .slice(0, 8)
@@ -76,7 +76,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
   const icon = (g: Result['group']) => (g === 'Thoughts' ? <IconThoughts size={15} /> : g === 'Tasks' ? <IconTasks size={15} /> : <IconLearning size={15} />);
 
   return (
-    <Dialog open={open} onClose={onClose} title="Search" description="Courses, topics, notes, tasks and parked thoughts.">
+    <Dialog open={open} onClose={onClose} title="Search" description="Workspaces, topics, notes, tasks and parked thoughts.">
       <div className="input-group">
         <IconSearch aria-hidden="true" />
         <input
@@ -118,8 +118,9 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
               </span>
               <span className="grow">
                 <span className="truncate strong" style={{ display: 'block' }}>{r.title}</span>
-                <span className="xs muted">
-                  {r.group} · {r.sub}
+                <span className="xs muted inline-meta">
+                  <span>{r.group}</span>
+                  <span>{r.sub}</span>
                 </span>
               </span>
               {r.extra}

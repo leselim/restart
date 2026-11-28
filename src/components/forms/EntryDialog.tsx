@@ -11,7 +11,7 @@ export interface EntryDraft {
   date: string;
   start: string;
   durationMinutes: number;
-  courseId: string | null;
+  workspaceId: string | null;
   topicId: string | null;
   title: string;
   importance: Importance;
@@ -24,12 +24,12 @@ export function EntryDialog({ open, onClose, entry, draft, onSaved }: { open: bo
   const store = useStore();
   const toast = useToast();
   const id = useId();
-  const courses = db.courses.filter((c) => !c.archived);
+  const workspaces = db.workspaces.filter((c) => !c.archived);
   const blank = (): EntryDraft => ({
     date: today(),
     start: '18:30',
     durationMinutes: db.preferences.sessionMinutes,
-    courseId: courses[0]?.id ?? null,
+    workspaceId: workspaces[0]?.id ?? null,
     topicId: null,
     title: '',
     importance: 'medium',
@@ -43,11 +43,11 @@ export function EntryDialog({ open, onClose, entry, draft, onSaved }: { open: bo
     if (!open) return;
     setErrors({});
     setConfirmConflict(false);
-    if (entry) setV({ date: entry.date, start: entry.start, durationMinutes: entry.durationMinutes, courseId: entry.courseId, topicId: entry.topicId, title: entry.title, importance: entry.importance, taskId: entry.taskId });
+    if (entry) setV({ date: entry.date, start: entry.start, durationMinutes: entry.durationMinutes, workspaceId: entry.workspaceId, topicId: entry.topicId, title: entry.title, importance: entry.importance, taskId: entry.taskId });
     else setV({ ...blank(), ...draft });
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const topics = db.topics.filter((t) => t.courseId === v.courseId && t.status !== 'completed');
+  const topics = db.topics.filter((t) => t.workspaceId === v.workspaceId && t.status !== 'completed');
   const conflicts = isValidLocalDate(v.date) && isValidClock(v.start) && v.durationMinutes > 0 ? findConflicts(db.schedule, v, entry?.id) : [];
   const outside = db.preferences.availability.length > 0 && isValidLocalDate(v.date) && isValidClock(v.start) && !isWithinAvailability(db.preferences.availability, v);
   const alt = conflicts.length ? suggestSlot(db.schedule.filter((e) => e.id !== entry?.id), db.preferences.availability, v.durationMinutes, v.date < today() ? today() : v.date, 14) : null;
@@ -76,15 +76,15 @@ export function EntryDialog({ open, onClose, entry, draft, onSaved }: { open: bo
       return;
     }
     const topic = db.topics.find((t) => t.id === v.topicId);
-    const title = v.title.trim() || topic?.title || 'Study session';
+    const title = v.title.trim() || topic?.title || 'Focus session';
     let saved: ScheduleEntry | undefined;
     if (entry) {
-      store.update((d) => updateScheduleEntry(d, entry.id, { date: v.date, start: v.start, durationMinutes: v.durationMinutes, courseId: v.courseId, topicId: v.topicId, title, importance: v.importance, status: entry.status === 'deferred' || entry.status === 'skipped' ? 'planned' : entry.status }));
+      store.update((d) => updateScheduleEntry(d, entry.id, { date: v.date, start: v.start, durationMinutes: v.durationMinutes, workspaceId: v.workspaceId, topicId: v.topicId, title, importance: v.importance, status: entry.status === 'deferred' || entry.status === 'skipped' ? 'planned' : entry.status }));
       saved = { ...entry, ...v, title } as ScheduleEntry;
       toast.show(`Moved to ${formatDay(v.date)} at ${v.start}`);
     } else {
       store.update((d) => {
-        const r = addScheduleEntry(d, { date: v.date, start: v.start, durationMinutes: v.durationMinutes, courseId: v.courseId, topicId: v.topicId, taskId: v.taskId ?? null, title, importance: v.importance, status: 'planned', sessionId: null, origin: 'manual', replacedById: null });
+        const r = addScheduleEntry(d, { date: v.date, start: v.start, durationMinutes: v.durationMinutes, workspaceId: v.workspaceId, topicId: v.topicId, taskId: v.taskId ?? null, title, importance: v.importance, status: 'planned', sessionId: null, origin: 'manual', replacedById: null });
         saved = r.entry;
         return r.db;
       });
@@ -110,14 +110,14 @@ export function EntryDialog({ open, onClose, entry, draft, onSaved }: { open: bo
     >
       <form id={`${id}-f`} className="stack gap-4" onSubmit={save} noValidate>
         <div className="form-grid">
-          <Field label="Course" htmlFor={`${id}-c`}>
-            <select id={`${id}-c`} className="select" value={v.courseId ?? ''} onChange={(e) => { set('courseId', e.target.value || null); set('topicId', null); }}>
-              <option value="">No course</option>
-              {courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+          <Field label="Workspace" htmlFor={`${id}-c`}>
+            <select id={`${id}-c`} className="select" value={v.workspaceId ?? ''} onChange={(e) => { set('workspaceId', e.target.value || null); set('topicId', null); }}>
+              <option value="">No workspace</option>
+              {workspaces.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
             </select>
           </Field>
           <Field label="Topic" optional htmlFor={`${id}-t`}>
-            <select id={`${id}-t`} className="select" value={v.topicId ?? ''} onChange={(e) => set('topicId', e.target.value || null)} disabled={!v.courseId}>
+            <select id={`${id}-t`} className="select" value={v.topicId ?? ''} onChange={(e) => set('topicId', e.target.value || null)} disabled={!v.workspaceId}>
               <option value="">Any topic</option>
               {topics.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
             </select>
@@ -151,7 +151,7 @@ export function EntryDialog({ open, onClose, entry, draft, onSaved }: { open: bo
             <div className="notice__body">
               <p className="notice__title">This overlaps {conflicts.length === 1 ? 'another session' : `${conflicts.length} sessions`}</p>
               <ul className="mt-1">
-                {conflicts.map((c) => <li key={c.id} className="small">{c.start} · {c.title} ({c.durationMinutes} min)</li>)}
+                {conflicts.map((c) => <li key={c.id} className="small">{c.start}, {c.title} ({c.durationMinutes} min)</li>)}
               </ul>
               {alt && (
                 <button type="button" className="link-btn mt-2" onClick={() => { setV((x) => ({ ...x, date: alt.date, start: alt.start })); setConfirmConflict(false); }}>
@@ -165,7 +165,7 @@ export function EntryDialog({ open, onClose, entry, draft, onSaved }: { open: bo
         {outside && conflicts.length === 0 && (
           <div className="notice notice--info">
             <IconInfo aria-hidden="true" />
-            <div className="notice__body small">This is outside your usual study times. That’s fine — just checking it’s realistic.</div>
+            <div className="notice__body small">This is outside your usual working times. That’s fine, just checking it’s realistic.</div>
           </div>
         )}
       </form>

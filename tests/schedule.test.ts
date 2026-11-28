@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { baseDb, entry, NOW, withCourse } from './helpers';
+import { baseDb, entry, NOW, withWorkspace } from './helpers';
 import { derivedStatus, findConflicts, freeSlotsForDate, isWithinAvailability, missedEntries, proposeWeek, studyQueue, subtract, suggestSlot } from '../src/lib/logic/schedule';
 import { updateTopic } from '../src/lib/data/mutations';
 
@@ -50,7 +50,7 @@ test('availability check and next-free-slot suggestion', () => {
 });
 
 test('study queue: in progress, then review, then unblocked new topics', () => {
-  const { db: d0, topicIds: [a, b, c, d] } = withCourse(baseDb(), 'Course', ['A', 'B', 'C', 'D']);
+  const { db: d0, topicIds: [a, b, c, d] } = withWorkspace(baseDb(), 'Workspace', ['A', 'B', 'C', 'D']);
   let db = updateTopic(d0, b, { status: 'needs_review' });
   db = updateTopic(db, d, { status: 'in_progress' });
   db = updateTopic(db, c, { prerequisiteIds: [a] });
@@ -58,7 +58,7 @@ test('study queue: in progress, then review, then unblocked new topics', () => {
 });
 
 test('filling a week never overwrites existing plans', () => {
-  const { db: d0 } = withCourse(baseDb(), 'Course', ['A', 'B']);
+  const { db: d0 } = withWorkspace(baseDb(), 'Workspace', ['A', 'B']);
   const existing = entry({ date: '2026-10-22', start: '18:00', durationMinutes: 90 });
   const db = { ...d0, schedule: [existing] };
   const proposals = proposeWeek(db, ['2026-10-21', '2026-10-22', '2026-10-23'], NOW);

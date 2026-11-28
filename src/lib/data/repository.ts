@@ -15,6 +15,8 @@ export interface LoadResult {
   fresh: boolean;
   /** Human-readable notes about anything that had to be repaired. */
   problems: string[];
+  /** Set when older data was upgraded on load. */
+  migratedFrom?: number;
 }
 
 export interface Repository {
@@ -70,7 +72,15 @@ export function createRepository(driver: StorageDriver, now: () => Date = () => 
       }
       const { db, problems } = parseDatabase(json, now());
       if (problems.length) driver.setItem(BACKUP_PREFIX + now().getTime(), raw);
-      return { db, fresh: false, problems };
+      const storedVersion = (json as { version?: unknown } | null)?.version;
+      const upgraded = typeof storedVersion === 'number' ? storedVersion < SCHEMA_VERSION : true;
+      const migratedFrom = upgraded ? (typeof storedVersion === 'number' ? storedVersion : 0) : undefined;
+      if (migratedFrom !== undefined) {
+        // Keep the original, untouched, before the upgraded copy is ever written over it.
+        const key = `restart.premigration.v${migratedFrom}`;
+        if (driver.getItem(key) === null) driver.setItem(key, raw);
+      }
+      return { db, fresh: false, problems, migratedFrom };
     },
 
     save(db) {
@@ -94,7 +104,7 @@ export function createRepository(driver: StorageDriver, now: () => Date = () => 
       } catch {
         return { ok: false, error: 'That file is not valid JSON.' };
       }
-      if (!json || typeof json !== 'object' || !('courses' in json) || !('preferences' in json)) {
+      if (!json || typeof json !== 'object' || !('preferences' in json) || !('workspaces' in json || 'courses' in json)) {
         return { ok: false, error: 'That file does not look like a RESTART export.' };
       }
       const { db, problems } = parseDatabase(json, now());

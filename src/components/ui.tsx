@@ -9,7 +9,7 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from 'react';
-import type { Course, Importance, TopicStatus, Understanding } from '../lib/types';
+import type { Workspace, Importance, TopicStatus, Understanding } from '../lib/types';
 import { IconAlert, IconCheckCircle, IconClose, IconKebab } from './icons';
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
@@ -223,7 +223,7 @@ export function Field({ label, hint, error, optional, children, htmlFor, classNa
     <div className={cx('field', className)}>
       <label className="field__label" htmlFor={htmlFor}>
         {label}
-        {optional && <span className="field__optional"> · optional</span>}
+        {optional && <span className="field__optional"> (optional)</span>}
       </label>
       {children}
       {hint && !error && <span className="field__hint">{hint}</span>}
@@ -311,10 +311,19 @@ export function UnderstandingMeter({ value }: { value: Understanding }) {
 
 export const IMPORTANCE_LABEL: Record<Importance, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 
-export function CourseTile({ course, size, dark }: { course: Pick<Course, 'code' | 'title'> | undefined; size?: 'sm' | 'lg'; dark?: boolean }) {
+/** The short mark on a tile: the code when there is one, otherwise initials from the name. */
+export function tileText(workspace: Pick<Workspace, 'code' | 'title'> | undefined): string {
+  if (!workspace) return 'R';
+  if (workspace.code) return workspace.code.slice(0, 3);
+  const words = workspace.title.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return 'R';
+  return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
+}
+
+export function WorkspaceTile({ workspace, size, dark }: { workspace: Pick<Workspace, 'code' | 'title'> | undefined; size?: 'sm' | 'lg'; dark?: boolean }) {
   return (
     <span className={cx('tile', size && `tile--${size}`, dark && 'tile--dark')} aria-hidden="true">
-      {(course?.code || '—').slice(0, 3)}
+      {tileText(workspace)}
     </span>
   );
 }

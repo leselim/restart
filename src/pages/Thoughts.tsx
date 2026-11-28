@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useDb, useStore } from '../lib/store';
-import { navigate, useLocation } from '../lib/router';
+import { Link, navigate, useLocation } from '../lib/router';
 import { Page, useShell } from '../components/Shell';
 import { CATEGORY_LABEL } from '../components/QuickCapture';
 import { TaskDialog } from '../components/forms/TaskDialog';
-import { Button, CourseTile, EmptyState, IMPORTANCE_LABEL, Menu, cx, useConfirm, useToast } from '../components/ui';
-import { IconArchive, IconArrowRight, IconCheck, IconEdit, IconIdea, IconPlus, IconTasks, IconThoughts, IconTrash, IconUndo, IconUser, IconLearning } from '../components/icons';
+import { Button, WorkspaceTile, EmptyState, IMPORTANCE_LABEL, Menu, cx, useConfirm, useToast } from '../components/ui';
+import { IconArchive, IconArrowRight, IconCheck, IconChoice, IconEdit, IconIdea, IconPlus, IconTasks, IconThoughts, IconTrash, IconUndo, IconUser, IconLearning } from '../components/icons';
 import { deleteTask, deleteThought, updateTask, updateThought } from '../lib/data/mutations';
 import { formatDateTime, formatDue, formatMinutes, today } from '../lib/dates';
 import type { Task, Thought, ThoughtCategory } from '../lib/types';
@@ -25,7 +25,7 @@ export function Thoughts() {
   return (
     <Page
       title="Thought parking lot"
-      lead="Everything that came up while you were studying. Sort it when you have a minute — not mid-session."
+      lead="Everything that came up while you were focused. Sort it when you have a minute, not mid-session."
       actions={
         <>
           <Button variant="outline" onClick={() => setTaskDialog({})}><IconTasks aria-hidden="true" /> New task</Button>
@@ -50,7 +50,7 @@ export function Thoughts() {
   );
 }
 
-const CAT_ICON: Record<ThoughtCategory, React.ReactNode> = { personal: <IconUser size={15} />, study: <IconLearning size={15} />, idea: <IconIdea size={15} /> };
+const CAT_ICON: Record<ThoughtCategory, React.ReactNode> = { personal: <IconUser size={15} />, work: <IconLearning size={15} />, idea: <IconIdea size={15} />, choice: <IconChoice size={15} /> };
 
 function Inbox({ items, onConvert }: { items: Thought[]; onConvert: (t: Thought) => void }) {
   const store = useStore();
@@ -69,7 +69,7 @@ function Inbox({ items, onConvert }: { items: Thought[]; onConvert: (t: Thought)
   if (!items.length) {
     return (
       <EmptyState icon={<IconThoughts />} title="Your head is clear" action={<Button variant="outline" onClick={openCapture}><IconPlus aria-hidden="true" /> Park a thought</Button>}>
-        Press <kbd>N</kbd> anywhere — or use the button in a study session — to park something without losing your place.
+        Press <kbd>N</kbd> anywhere, or use the button in a focus session, to park something without losing your place. Feeling crowded? Try a <Link to="/reset" className="link-btn">10-minute mind reset</Link>.
       </EmptyState>
     );
   }
@@ -77,7 +77,7 @@ function Inbox({ items, onConvert }: { items: Thought[]; onConvert: (t: Thought)
   return (
     <>
       <div className="chips" role="group" aria-label="Filter by type" style={{ marginBottom: 16 }}>
-        {(['all', 'personal', 'study', 'idea'] as const).map((c) => (
+        {(['all', 'personal', 'work', 'idea', 'choice'] as const).map((c) => (
           <button key={c} type="button" className="chip" aria-pressed={cat === c} onClick={() => setCat(c)}>
             {c === 'all' ? 'All' : CATEGORY_LABEL[c]} <span className="num">{c === 'all' ? items.length : items.filter((t) => t.category === c).length}</span>
           </button>
@@ -93,10 +93,11 @@ function Inbox({ items, onConvert }: { items: Thought[]; onConvert: (t: Thought)
               <div className="grow" style={{ minWidth: 0 }}>
                 <p className="strong">{t.title}</p>
                 {t.description && <p className="small muted clamp-2">{t.description}</p>}
-                <p className="xs muted mt-1">
-                  {CATEGORY_LABEL[t.category]} · {formatDateTime(t.createdAt)}
-                  {topic && ` · while studying ${topic.title}`}
-                  {t.dueDate && <span className={t.dueDate < today() ? 'warn-text' : undefined}> · {formatDue(t.dueDate)}</span>}
+                <p className="xs muted mt-1 inline-meta">
+                  <span>{CATEGORY_LABEL[t.category]}</span>
+                  <span>{formatDateTime(t.createdAt)}</span>
+                  {topic && <span>While focusing on {topic.title}</span>}
+                  {t.dueDate && <span className={t.dueDate < today() ? 'warn-text' : undefined}>{formatDue(t.dueDate)}</span>}
                 </p>
               </div>
               <div className="thought__actions">
@@ -135,9 +136,9 @@ function Tasks({ items, onEdit }: { items: Task[]; onEdit: (t: Task) => void }) 
   const store = useStore();
   const toast = useToast();
   const confirm = useConfirm();
-  const [kind, setKind] = useState<'all' | Task['kind']>('all');
+  const [kind, setKind] = useState<string>('all');
   const shown = items
-    .filter((t) => kind === 'all' || t.kind === kind)
+    .filter((t) => kind === 'all' || (kind === 'none' ? !t.workspaceId : t.workspaceId === kind))
     .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || ({ high: 0, medium: 1, low: 2 }[a.importance] - { high: 0, medium: 1, low: 2 }[b.importance]));
 
   const complete = (t: Task) => {
@@ -145,20 +146,20 @@ function Tasks({ items, onEdit }: { items: Task[]; onEdit: (t: Task) => void }) 
     toast.show(`Done: ${t.title}`, { action: { label: 'Undo', run: () => store.update((d) => updateTask(d, t.id, { status: 'open' })) } });
   };
 
-  if (!items.length) return <EmptyState icon={<IconTasks />} title="No open tasks">Tasks you create — or thoughts you turn into tasks — appear here.</EmptyState>;
+  if (!items.length) return <EmptyState icon={<IconTasks />} title="No open tasks">Tasks you create, or thoughts you turn into tasks, appear here.</EmptyState>;
 
   return (
     <>
-      <div className="chips" role="group" aria-label="Filter by kind" style={{ marginBottom: 16 }}>
-        {(['all', 'study', 'personal'] as const).map((k) => (
+      <div className="chips" role="group" aria-label="Filter by workspace" style={{ marginBottom: 16 }}>
+        {['all', ...db.workspaces.filter((w) => !w.archived && items.some((t) => t.workspaceId === w.id)).map((w) => w.id), ...(items.some((t) => !t.workspaceId) ? ['none'] : [])].map((k) => (
           <button key={k} type="button" className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>
-            {k === 'all' ? 'All' : k === 'study' ? 'Study' : 'Personal'}
+            {k === 'all' ? 'All' : k === 'none' ? 'No workspace' : db.workspaces.find((w) => w.id === k)?.title}
           </button>
         ))}
       </div>
       <ul className="list list--boxed">
         {shown.map((t) => {
-          const course = db.courses.find((c) => c.id === t.courseId);
+          const workspace = db.workspaces.find((c) => c.id === t.workspaceId);
           const topic = db.topics.find((x) => x.id === t.topicId);
           const planned = db.schedule.find((e) => e.taskId === t.id && e.status === 'planned');
           return (
@@ -168,14 +169,15 @@ function Tasks({ items, onEdit }: { items: Task[]; onEdit: (t: Task) => void }) 
               </button>
               <div className="grow" style={{ minWidth: 0 }}>
                 <p className="small strong">{t.title}</p>
-                <p className="xs muted">
-                  {t.kind === 'personal' ? 'Personal' : topic ? topic.title : course ? course.title : 'Study'}
-                  {' · '}{formatMinutes(t.estimateMinutes)} · {IMPORTANCE_LABEL[t.importance]}
-                  {t.dueDate && <span className={t.dueDate < today() ? 'warn-text' : undefined}> · {formatDue(t.dueDate)}</span>}
-                  {planned && ` · planned ${planned.date === today() ? 'today' : planned.date} ${planned.start}`}
+                <p className="xs muted inline-meta">
+                  <span>{topic ? topic.title : workspace ? workspace.title : 'No workspace'}</span>
+                  <span>{formatMinutes(t.estimateMinutes)}</span>
+                  <span>{IMPORTANCE_LABEL[t.importance]}</span>
+                  {t.dueDate && <span className={t.dueDate < today() ? 'warn-text' : undefined}>{formatDue(t.dueDate)}</span>}
+                  {planned && <span>Planned {planned.date === today() ? 'today' : planned.date} {planned.start}</span>}
                 </p>
               </div>
-              {course && <CourseTile course={course} size="sm" />}
+              {workspace && <WorkspaceTile workspace={workspace} size="sm" />}
               <Menu
                 label={`${t.title} options`}
                 items={[

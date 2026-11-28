@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { useDb, useStore } from '../lib/store';
 import { Link } from '../lib/router';
 import { Page } from '../components/Shell';
-import { Button, CourseTile, EmptyState, Field, IconButton, StatusBadge, cx, useToast } from '../components/ui';
+import { Button, WorkspaceTile, EmptyState, Field, IconButton, StatusBadge, cx, useToast } from '../components/ui';
 import { IconChevronLeft, IconChevronRight, IconInfo, IconQuestion } from '../components/icons';
-import { courseProgress, outstandingQuestions, sessionLink, weekSummary } from '../lib/logic/insights';
+import { workspaceProgress, outstandingQuestions, sessionLink, weekSummary } from '../lib/logic/insights';
 import { addDays, formatDay, formatMinutes, parseLocalDate, startOfWeek, today } from '../lib/dates';
 import { saveReflection } from '../lib/data/mutations';
 
@@ -13,8 +13,8 @@ export function Progress() {
   const thisWeek = startOfWeek(today(), db.preferences.weekStartsOn);
   const [week, setWeek] = useState(thisWeek);
   const s = weekSummary(db, week);
-  const courses = db.courses.filter((c) => !c.archived);
-  const review = db.topics.filter((t) => t.status === 'needs_review' && !db.courses.find((c) => c.id === t.courseId)?.archived);
+  const workspaces = db.workspaces.filter((c) => !c.archived);
+  const review = db.topics.filter((t) => t.status === 'needs_review' && !db.workspaces.find((c) => c.id === t.workspaceId)?.archived);
   const questions = outstandingQuestions(db);
   const maxDay = Math.max(60, ...s.days.map((d) => Math.max(d.minutes, d.plannedMinutes)));
 
@@ -72,23 +72,23 @@ export function Progress() {
         </div>
         <div className="notice mt-1" style={{ marginBottom: 16 }}>
           <IconInfo aria-hidden="true" />
-          <div className="notice__body">A finished session doesn’t mean a concept is understood. These ratings come only from what you record in checkpoints and topic pages.</div>
+          <div className="notice__body">A finished session doesn’t mean a concept is completed. These ratings come only from what you record in checkpoints and topic pages.</div>
         </div>
-        {courses.length === 0 ? (
-          <EmptyState title="No courses yet">Add a course to see progress by topic.</EmptyState>
+        {workspaces.length === 0 ? (
+          <EmptyState title="No workspaces yet">Add a workspace to see progress by topic.</EmptyState>
         ) : (
           <div className="stack gap-3">
-            {courses.map((c) => {
-              const p = courseProgress(db, c);
+            {workspaces.map((c) => {
+              const p = workspaceProgress(db, c);
               const u = p.understanding;
               const total = Math.max(1, p.total);
               return (
                 <div key={c.id} className="card understanding-row">
                   <div className="row gap-3" style={{ minWidth: 0 }}>
-                    <CourseTile course={c} />
+                    <WorkspaceTile workspace={c} />
                     <div className="grow">
-                      <Link to={`/learning/${c.id}`} className="strong small">{c.title}</Link>
-                      <p className="xs muted num">{p.completed}/{p.total} complete · {p.needsReview} to review</p>
+                      <Link to={`/workspaces/${c.id}`} className="strong small">{c.title}</Link>
+                      <p className="xs muted num inline-meta"><span>{p.completed}/{p.total} complete</span><span>{p.needsReview} to review</span></p>
                     </div>
                   </div>
                   <div className="understanding-row__bar">
@@ -118,7 +118,7 @@ export function Progress() {
                 {review.length === 0 && <li className="small muted">Nothing flagged.</li>}
                 {review.map((t) => (
                   <li key={t.id} className="row gap-2">
-                    <Link to={`/learning/${t.courseId}/topics/${t.id}`} className="grow small truncate">{t.title}</Link>
+                    <Link to={`/workspaces/${t.workspaceId}/topics/${t.id}`} className="grow small truncate">{t.title}</Link>
                     <StatusBadge status={t.status} />
                     <Link to={sessionLink(t.id, { task: 'Review' })} className="btn btn--ghost btn--sm">Review</Link>
                   </li>
@@ -132,7 +132,7 @@ export function Progress() {
                 {questions.slice(0, 5).map((q) => (
                   <li key={q.id} className="row gap-2 small" style={{ alignItems: 'flex-start' }}>
                     <IconQuestion size={14} className="muted" style={{ marginTop: 3 }} aria-hidden="true" />
-                    <span className="grow clamp-2">{q.confusing}</span>
+                    <span className="grow clamp-2">{q.unresolved}</span>
                   </li>
                 ))}
               </ul>

@@ -30,7 +30,7 @@ function smoothPath(pts: Array<[number, number]>): string {
 }
 
 /**
- * Study-time line chart in the style of the reference: thin line, soft fill, a dashed guide and a dark
+ * Focus-time line chart in the style of the reference: thin line, soft fill, a dashed guide and a dark
  * value pill. Hover, touch or arrow keys move the marker.
  */
 export function AreaChart({ data, height = 96, label, showAxis = true, initialIndex }: { data: Point[]; height?: number; label: string; showAxis?: boolean; initialIndex?: number }) {

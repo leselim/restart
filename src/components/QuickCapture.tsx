@@ -10,11 +10,11 @@ import { IconChevronDown, IconChevronUp } from './icons';
 const schema = z.object({
   title: requiredText('A short note'),
   description: z.string().max(2000),
-  category: z.enum(['personal', 'study', 'idea']),
+  category: z.enum(['personal', 'work', 'idea', 'choice']),
   dueDate: z.string(),
 });
 
-export const CATEGORY_LABEL: Record<ThoughtCategory, string> = { personal: 'Personal task', study: 'Study task', idea: 'Future idea' };
+export const CATEGORY_LABEL: Record<ThoughtCategory, string> = { personal: 'Personal task', work: 'Work task', idea: 'Future idea', choice: 'Open choice' };
 
 /** Park a thought in a few seconds without losing your place. */
 export function QuickCapture({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -27,7 +27,7 @@ export function QuickCapture({ open, onClose }: { open: boolean; onClose: () => 
 
   useEffect(() => {
     if (open) {
-      form.reset({ title: '', description: '', category: inSession ? 'personal' : 'personal', dueDate: '' });
+      form.reset({ title: '', description: '', category: 'personal', dueDate: '' });
       setMore(false);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,11 +46,11 @@ export function QuickCapture({ open, onClose }: { open: boolean; onClose: () => 
       open={open}
       onClose={onClose}
       title="Park a thought"
-      description={inSession ? 'Get it out of your head, then get back to studying.' : 'Capture it now, sort it out later.'}
+      description={inSession ? 'Get it out of your head, then get back to focusing.' : 'Capture it now, sort it out later.'}
       footer={
         <>
           <span className="spacer xs muted">
-            <kbd>Enter</kbd> to save · <kbd>Esc</kbd> to close
+            <kbd>Enter</kbd> to save, <kbd>Esc</kbd> to close
           </span>
           <Button variant="outline" onClick={onClose}>
             Cancel

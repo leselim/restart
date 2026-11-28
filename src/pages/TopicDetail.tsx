@@ -35,20 +35,20 @@ function useAutosave(value: string, save: (v: string) => void, delay = 600) {
   return state;
 }
 
-export function TopicDetail({ courseId, topicId }: { courseId: string; topicId: string }) {
+export function TopicDetail({ workspaceId, topicId }: { workspaceId: string; topicId: string }) {
   const db = useDb();
-  const topic = db.topics.find((t) => t.id === topicId && t.courseId === courseId);
+  const topic = db.topics.find((t) => t.id === topicId && t.workspaceId === workspaceId);
   if (!topic) return <NotFound what="topic" />;
-  return <TopicView key={topic.id} courseId={courseId} topicId={topicId} />;
+  return <TopicView key={topic.id} workspaceId={workspaceId} topicId={topicId} />;
 }
 
-function TopicView({ courseId, topicId }: { courseId: string; topicId: string }) {
+function TopicView({ workspaceId, topicId }: { workspaceId: string; topicId: string }) {
   const db = useDb();
   const store = useStore();
   const toast = useToast();
   const topic = db.topics.find((t) => t.id === topicId)!;
-  const course = db.courses.find((c) => c.id === courseId)!;
-  const mod = db.modules.find((m) => m.id === topic.moduleId);
+  const workspace = db.workspaces.find((c) => c.id === workspaceId)!;
+  const mod = db.sections.find((m) => m.id === topic.sectionId);
 
   const [notes, setNotes] = useState(topic.notes);
   const [explanation, setExplanation] = useState(topic.explanation);
@@ -64,7 +64,7 @@ function TopicView({ courseId, topicId }: { courseId: string; topicId: string })
   const sessions = db.sessions.filter((s) => s.topicId === topic.id);
   const minutes = sessions.reduce((s, x) => s + x.activeMinutes, 0);
   const tasks = db.tasks.filter((t) => t.topicId === topic.id && t.status === 'open');
-  const courseTopics = db.topics.filter((t) => t.courseId === course.id && t.id !== topic.id);
+  const workspaceTopics = db.topics.filter((t) => t.workspaceId === workspace.id && t.id !== topic.id);
   const blocked = topic.status === 'not_started' && !prerequisitesMet(topic, db.topics);
   const firstOpen = checkpoints.find((c) => !c.resolved);
 
@@ -93,7 +93,7 @@ function TopicView({ courseId, topicId }: { courseId: string; topicId: string })
   const addFollowUp = (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) return;
-    store.update((d) => addTask(d, { title: taskTitle, description: '', kind: 'study', courseId: course.id, topicId: topic.id, importance: 'medium', estimateMinutes: 25, dueDate: null }).db);
+    store.update((d) => addTask(d, { title: taskTitle, description: '', workspaceId: workspace.id, topicId: topic.id, importance: 'medium', estimateMinutes: 25, dueDate: null }).db);
     setTaskTitle('');
     toast.show('Task added');
   };
@@ -111,16 +111,16 @@ function TopicView({ courseId, topicId }: { courseId: string; topicId: string })
     <Page
       title={topic.title}
       breadcrumbs={[
-        { label: 'My learning', to: '/learning' },
-        { label: course.title, to: `/learning/${course.id}` },
+        { label: 'My learning', to: '/workspaces' },
+        { label: workspace.title, to: `/workspaces/${workspace.id}` },
         { label: mod?.title ?? 'Topic' },
       ]}
       actions={
         <>
           <StatusBadge status={topic.status} />
-          {topic.status !== 'completed' && !course.archived && (
+          {topic.status !== 'completed' && !workspace.archived && (
             <Link to={sessionLink(topic.id)} className="btn btn--primary">
-              <IconPlay aria-hidden="true" /> {topic.status === 'not_started' ? 'Start studying' : 'Resume'}
+              <IconPlay aria-hidden="true" /> {topic.status === 'not_started' ? 'Start focusing' : 'Resume'}
             </Link>
           )}
         </>
@@ -134,7 +134,7 @@ function TopicView({ courseId, topicId }: { courseId: string; topicId: string })
               <IconResumeAt size={18} aria-hidden="true" />
               <div className="grow">
                 <label htmlFor="t-pos" className="xs strong">Resume at</label>
-                <input id="t-pos" className="input input--bare" value={position} onChange={(e) => setPosition(e.target.value)} placeholder="e.g. Chapter 4, p. 63 · or · Video 2 at 12:40" />
+                <input id="t-pos" className="input input--bare" value={position} onChange={(e) => setPosition(e.target.value)} placeholder="e.g. Chapter 4, p. 63 or Video 2 at 12:40" />
               </div>
               <Button type="submit" size="sm" variant="primary" disabled={position.trim() === topic.position}>
                 Save
@@ -168,7 +168,7 @@ function TopicView({ courseId, topicId }: { courseId: string; topicId: string })
               <div className="notice notice--warn mt-3" role="note">
                 <IconAlert aria-hidden="true" />
                 <div className="notice__body">
-                  Finished isn’t the same as understood. You rated this “{UNDERSTANDING_LABEL[topic.understanding].toLowerCase()}”.{' '}
+                  Finished isn’t the same as completed. You rated this “{UNDERSTANDING_LABEL[topic.understanding].toLowerCase()}”.{' '}
                   <button type="button" className="link-btn" onClick={() => setStatus('needs_review')}>Mark as needs review</button>
                 </div>
               </div>
@@ -215,9 +215,9 @@ function TopicView({ courseId, topicId }: { courseId: string; topicId: string })
           <section className="card" aria-labelledby="t-facts">
             <h2 id="t-facts" className="h-label">At a glance</h2>
             <dl className="meta mt-3">
-              <dt>Course</dt>
-              <dd><Link to={`/learning/${course.id}`} className="link-btn">{course.title}</Link></dd>
-              <dt>Module</dt>
+              <dt>Workspace</dt>
+              <dd><Link to={`/workspaces/${workspace.id}`} className="link-btn">{workspace.title}</Link></dd>
+              <dt>Section</dt>
               <dd>{mod?.title}</dd>
               <dt>Estimate</dt>
               <dd className="num">{formatMinutes(topic.estimateMinutes)}</dd>
@@ -280,19 +280,19 @@ function TopicView({ courseId, topicId }: { courseId: string; topicId: string })
           </section>
 
           <section className="card" aria-labelledby="t-pre">
-            <h2 id="t-pre" className="h-label">Study after</h2>
+            <h2 id="t-pre" className="h-label">Do after</h2>
             <p className="xs muted mt-1">Topics that should be completed first. Used to order your plan.</p>
-            {courseTopics.length === 0 ? (
-              <p className="small muted mt-3">No other topics in this course yet.</p>
+            {workspaceTopics.length === 0 ? (
+              <p className="small muted mt-3">No other topics in this workspace yet.</p>
             ) : (
               <fieldset className="stack gap-2 mt-3 prereq-list">
                 <legend className="sr-only">Prerequisites</legend>
-                {courseTopics.map((t) => (
+                {workspaceTopics.map((t) => (
                   <label key={t.id} className="check small">
                     <input type="checkbox" checked={topic.prerequisiteIds.includes(t.id)} onChange={(e) => togglePrereq(t.id, e.target.checked)} />
                     <span>
                       {t.title}
-                      {t.status === 'completed' && <span className="muted"> · done</span>}
+                      {t.status === 'completed' && <span className="muted"> (done)</span>}
                     </span>
                   </label>
                 ))}

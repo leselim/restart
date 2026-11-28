@@ -2,6 +2,7 @@
 export {
   LuLayoutGrid as IconOverview,
   LuBookOpen as IconLearning,
+  LuFolder as IconWorkspace,
   LuBookmark as IconCheckpoint,
   LuCalendarDays as IconPlanner,
   LuChartNoAxesColumn as IconProgress,
@@ -67,4 +68,7 @@ export {
   LuRefreshCw as IconRefresh,
   LuTarget as IconTarget,
   LuLock as IconLock,
+  LuBrain as IconMind,
+  LuWind as IconRelease,
+  LuGitFork as IconChoice,
 } from 'react-icons/lu';

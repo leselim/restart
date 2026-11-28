@@ -10,15 +10,20 @@ export class Store {
   readonly repo: Repository;
   readonly fresh: boolean;
   readonly loadProblems: string[];
+  /** Schema version the stored data was upgraded from on this load, if it was upgraded. */
+  readonly migratedFrom?: number;
   lastSaveError: string | null = null;
   onSaveError?: (msg: string) => void;
 
   constructor(repo: Repository) {
     this.repo = repo;
-    const { db, fresh, problems } = repo.load();
+    const { db, fresh, problems, migratedFrom } = repo.load();
     this.db = db;
     this.fresh = fresh;
     this.loadProblems = problems;
+    this.migratedFrom = migratedFrom;
+    // Write the upgraded copy straight away. The original was already kept by the repository.
+    if (migratedFrom !== undefined) repo.save(db);
   }
 
   get = () => this.db;

@@ -5,21 +5,21 @@ import { LogoMark, Wordmark } from '../components/Logo';
 import { AvailabilityEditor, availabilityValid } from '../components/AvailabilityEditor';
 import { Button, Field, IconButton, Progress } from '../components/ui';
 import { IconArrowLeft, IconArrowRight, IconClose, IconPlus } from '../components/icons';
-import { parseTopicLines, TINTS } from '../components/forms/CourseForm';
-import { addTopic, createCourse, deriveCode, updatePreferences } from '../lib/data/mutations';
+import { parseTopicLines, TINTS } from '../components/forms/WorkspaceForm';
+import { addTopic, createWorkspace, deriveCode, updatePreferences } from '../lib/data/mutations';
 import { sampleDatabase } from '../lib/data/sample';
 import type { AvailabilityWindow } from '../lib/types';
 import { uid } from '../lib/id';
 
-const GOAL_PRESETS = ['Pass an exam', 'Finish a course', 'Build a habit', 'Learn for work', 'Catch up on missed work', 'Learn a new skill'];
+const GOAL_PRESETS = ['Pass an exam', 'Finish a workspace', 'Build a habit', 'Learn for work', 'Catch up on missed work', 'Learn a new skill'];
 
-interface DraftCourse {
+interface DraftWorkspace {
   id: string;
   title: string;
   topics: string;
 }
 
-const STEPS = ['About you', 'Goals', 'Study rhythm', 'Courses'] as const;
+const STEPS = ['About you', 'Goals', 'Working rhythm', 'Workspaces'] as const;
 
 export function Onboarding() {
   const store = useStore();
@@ -34,7 +34,7 @@ export function Onboarding() {
     { id: uid('av'), weekday: 6, start: '09:00', end: '10:30' },
   ]);
   const [sessionMinutes, setSessionMinutes] = useState(45);
-  const [courses, setCourses] = useState<DraftCourse[]>([{ id: uid('dc'), title: '', topics: '' }]);
+  const [workspaces, setWorkspaces] = useState<DraftWorkspace[]>([{ id: uid('dc'), title: '', topics: '' }]);
   const [error, setError] = useState('');
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -43,22 +43,23 @@ export function Onboarding() {
     setError('');
   }, [step]);
 
-  const finish = (withCourses: boolean) => {
+  const finish = (withWorkspaces: boolean) => {
     store.update((d) => {
       let next = updatePreferences(d, {
         displayName: name.trim().slice(0, 40),
-        studying: studying.trim().slice(0, 120),
+        workingOn: studying.trim().slice(0, 120),
         goals,
         availability: availabilityValid(availability) ? availability : [],
         sessionMinutes,
         onboarded: true,
       });
-      if (withCourses) {
-        courses
+      if (withWorkspaces) {
+        workspaces
           .filter((c) => c.title.trim())
           .forEach((c, i) => {
-            const { db: withCourse, course, module } = createCourse(next, { title: c.title.trim().slice(0, 80), code: deriveCode(c.title), description: '', tint: TINTS[(next.courses.length + i) % TINTS.length].value });
-            next = parseTopicLines(c.topics).reduce((acc, t) => addTopic(acc, course.id, { title: t.title, position: t.position, moduleId: module.id }).db, withCourse);
+            const lines = parseTopicLines(c.topics);
+            const { db: withWorkspace, workspace, section } = createWorkspace(next, { title: c.title.trim().slice(0, 80), kind: lines.length ? 'learning' : 'general', code: deriveCode(c.title), description: '', tint: TINTS[(next.workspaces.length + i) % TINTS.length].value });
+            next = section ? lines.reduce((acc, t) => addTopic(acc, workspace.id, { title: t.title, position: t.position, sectionId: section.id }).db, withWorkspace) : withWorkspace;
           });
       }
       return next;
@@ -77,7 +78,7 @@ export function Onboarding() {
   };
 
   const next = () => {
-    if (step === 2 && !availabilityValid(availability)) return setError('One of your study times ends before it starts.');
+    if (step === 2 && !availabilityValid(availability)) return setError('One of your working times ends before it starts.');
     if (step === STEPS.length - 1) return finish(true);
     setStep((s) => s + 1);
   };
@@ -94,7 +95,7 @@ export function Onboarding() {
             You can fall <span className="serif-pill">behind</span> without losing your place
           </h1>
           <p className="onboard__lead">
-            RESTART remembers exactly where you stopped in every course, keeps stray thoughts out of your way, and helps you rebuild a realistic plan when life gets in the way. No streaks, no guilt.
+            RESTART remembers exactly where you stopped in every workspace, keeps stray thoughts out of your way, and helps you rebuild a realistic plan when life gets in the way. No streaks, no guilt.
           </p>
           <div className="row gap-2 wrap mt-6">
             <Button variant="primary" size="lg" onClick={() => setStep(0)}>
@@ -123,14 +124,14 @@ export function Onboarding() {
         <Progress value={(step + 1) / STEPS.length} label="Setup progress" />
 
         <h1 ref={headingRef} tabIndex={-1} className="onboard__title">
-          {['First, a little about you', 'What are you working towards?', 'When do you usually study?', 'What are you learning?'][step]}
+          {['First, a little about you', 'What are you working towards?', 'When do you usually have time?', 'What are you working on?'][step]}
         </h1>
         <p className="onboard__lead small">
           {[
             'Used for greetings only. Skip anything you like.',
             'Pick any that fit. They help you remember why, on the harder weeks.',
-            'Plans and catch-up only ever use these times — RESTART never assumes you can study more.',
-            'Add a course and paste its topics, one per line. Add “ | where you are” if you’ve already started.',
+            'Plans and catch-up only ever use these times. RESTART never assumes you have more time.',
+            'Add a workspace and paste its topics, one per line. Add “ @ where you are” if you’ve already started.',
           ][step]}
         </p>
 
@@ -140,7 +141,7 @@ export function Onboarding() {
               <Field label="What should we call you?" htmlFor="ob-name" optional>
                 <input id="ob-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="given-name" />
               </Field>
-              <Field label="What are you studying?" htmlFor="ob-study" optional hint="e.g. Cloud computing, first-year accounting, Python">
+              <Field label="What are you working on?" htmlFor="ob-study" optional hint="e.g. A job search, a website, Python">
                 <input id="ob-study" className="input" value={studying} onChange={(e) => setStudying(e.target.value)} maxLength={120} />
               </Field>
             </div>
@@ -177,26 +178,26 @@ export function Onboarding() {
 
           {step === 3 && (
             <div className="stack gap-5">
-              {courses.map((c, i) => (
+              {workspaces.map((c, i) => (
                 <div key={c.id} className="onboard__course">
                   <div className="row gap-2">
-                    <Field label={`Course ${i + 1}`} htmlFor={`${c.id}-t`} className="grow">
-                      <input id={`${c.id}-t`} className="input" value={c.title} onChange={(e) => setCourses(courses.map((x) => (x.id === c.id ? { ...x, title: e.target.value } : x)))} placeholder="e.g. Programming Fundamentals" />
+                    <Field label={`Workspace ${i + 1}`} htmlFor={`${c.id}-t`} className="grow">
+                      <input id={`${c.id}-t`} className="input" value={c.title} onChange={(e) => setWorkspaces(workspaces.map((x) => (x.id === c.id ? { ...x, title: e.target.value } : x)))} placeholder="e.g. Programming Fundamentals" />
                     </Field>
-                    {courses.length > 1 && (
-                      <IconButton label={`Remove course ${i + 1}`} size="sm" tone="plain" onClick={() => setCourses(courses.filter((x) => x.id !== c.id))} style={{ marginTop: 26 }}>
+                    {workspaces.length > 1 && (
+                      <IconButton label={`Remove workspace ${i + 1}`} size="sm" tone="plain" onClick={() => setWorkspaces(workspaces.filter((x) => x.id !== c.id))} style={{ marginTop: 26 }}>
                         <IconClose aria-hidden="true" />
                       </IconButton>
                     )}
                   </div>
                   <Field label="Topics" optional htmlFor={`${c.id}-tp`}>
-                    <textarea id={`${c.id}-tp`} className="textarea" rows={4} value={c.topics} onChange={(e) => setCourses(courses.map((x) => (x.id === c.id ? { ...x, topics: e.target.value } : x)))} placeholder={'Variables and types\nLoops | Exercise 4\nFunctions'} />
+                    <textarea id={`${c.id}-tp`} className="textarea" rows={4} value={c.topics} onChange={(e) => setWorkspaces(workspaces.map((x) => (x.id === c.id ? { ...x, topics: e.target.value } : x)))} placeholder={'Variables and types\nLoops @ Exercise 4\nFunctions'} />
                   </Field>
                 </div>
               ))}
-              {courses.length < 5 && (
-                <Button variant="ghost" onClick={() => setCourses([...courses, { id: uid('dc'), title: '', topics: '' }])} style={{ alignSelf: 'flex-start' }}>
-                  <IconPlus aria-hidden="true" /> Another course
+              {workspaces.length < 5 && (
+                <Button variant="ghost" onClick={() => setWorkspaces([...workspaces, { id: uid('dc'), title: '', topics: '' }])} style={{ alignSelf: 'flex-start' }}>
+                  <IconPlus aria-hidden="true" /> Another workspace
                 </Button>
               )}
             </div>

@@ -28,10 +28,10 @@ export function Settings() {
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validAvail) {
-      toast.show('Fix the highlighted study times first.', { tone: 'error' });
+      toast.show('Fix the highlighted times first.', { tone: 'error' });
       return;
     }
-    store.update((d) => updatePreferences(d, { ...p, displayName: p.displayName.trim().slice(0, 40), studying: p.studying.trim().slice(0, 120) }));
+    store.update((d) => updatePreferences(d, { ...p, displayName: p.displayName.trim().slice(0, 40), workingOn: p.workingOn.trim().slice(0, 120) }));
     toast.show('Settings saved');
   };
 
@@ -51,13 +51,13 @@ export function Settings() {
 
   const importData = async (file: File) => {
     setImportError('');
-    if (file.size > 5_000_000) return setImportError('That file is larger than 5 MB — it is probably not a RESTART backup.');
+    if (file.size > 5_000_000) return setImportError('That file is larger than 5 MB, so it is probably not a RESTART backup.');
     const text = await file.text();
     const r = store.repo.importJson(text);
     if (!r.ok) return setImportError(r.error);
     const ok = await confirm({
       title: 'Replace your workspace with this backup?',
-      body: `It contains ${r.db.courses.length} course${r.db.courses.length === 1 ? '' : 's'}, ${r.db.topics.length} topics and ${r.db.checkpoints.length} checkpoints.${r.problems.length ? ` Some records could not be read and will be skipped (${r.problems.join('; ')}).` : ''} Your current data will be replaced — export it first if you want to keep it.`,
+      body: `It contains ${r.db.workspaces.length} workspace${r.db.workspaces.length === 1 ? '' : 's'}, ${r.db.topics.length} topics and ${r.db.checkpoints.length} checkpoints.${r.problems.length ? ` Some records could not be read and will be skipped (${r.problems.join('; ')}).` : ''} Your current data will be replaced, so export it first if you want to keep it.`,
       confirmLabel: 'Replace and import',
       danger: true,
     });
@@ -67,7 +67,7 @@ export function Settings() {
   };
 
   const removeSample = async () => {
-    const ok = await confirm({ title: 'Remove sample data?', body: 'The sample courses, checkpoints, tasks, thoughts and schedule will be removed. Anything you created yourself stays.', confirmLabel: 'Remove sample data' });
+    const ok = await confirm({ title: 'Remove sample data?', body: 'The sample workspaces, checkpoints, tasks, thoughts and schedule will be removed. Anything you created yourself stays.', confirmLabel: 'Remove sample data' });
     if (!ok) return;
     store.update(withoutSample);
     toast.show('Sample data removed');
@@ -81,8 +81,8 @@ export function Settings() {
       const s = buildSampleData();
       return {
         ...clean,
-        courses: [...s.courses, ...clean.courses],
-        modules: [...s.modules, ...clean.modules],
+        workspaces: [...s.workspaces, ...clean.workspaces],
+        sections: [...s.sections, ...clean.sections],
         topics: [...s.topics, ...clean.topics],
         checkpoints: [...s.checkpoints, ...clean.checkpoints],
         sessions: [...s.sessions, ...clean.sessions],
@@ -99,7 +99,7 @@ export function Settings() {
   };
 
   const clearAll = async () => {
-    const ok = await confirm({ title: 'Clear all data?', body: 'Every course, topic, checkpoint, session, task, thought and setting is deleted from this browser. This cannot be undone. Export a backup first if you might need it.', confirmLabel: 'Delete everything', danger: true });
+    const ok = await confirm({ title: 'Clear all data?', body: 'Every workspace, topic, checkpoint, session, task, thought and setting is deleted from this browser. This cannot be undone. Export a backup first if you might need it.', confirmLabel: 'Delete everything', danger: true });
     if (!ok) return;
     store.replace(emptyDatabase());
     toast.show('All data cleared');
@@ -107,7 +107,7 @@ export function Settings() {
   };
 
   return (
-    <Page title="Settings" lead="Your profile, study rhythm and data.">
+    <Page title="Settings" lead="Your profile, working rhythm and data.">
       <form onSubmit={save} className="settings">
         <section className="settings__section" aria-labelledby="st-prof">
           <div>
@@ -119,8 +119,8 @@ export function Settings() {
               <Field label="Display name" htmlFor="st-name">
                 <input id="st-name" className="input" value={p.displayName} maxLength={40} onChange={(e) => setP({ ...p, displayName: e.target.value })} autoComplete="given-name" />
               </Field>
-              <Field label="What you’re studying" htmlFor="st-study" optional>
-                <input id="st-study" className="input" value={p.studying} maxLength={120} onChange={(e) => setP({ ...p, studying: e.target.value })} />
+              <Field label="What you’re working on" htmlFor="st-study" optional>
+                <input id="st-study" className="input" value={p.workingOn} maxLength={120} onChange={(e) => setP({ ...p, workingOn: e.target.value })} />
               </Field>
             </div>
             <Field label="Goals" optional htmlFor="st-goal">
@@ -144,8 +144,8 @@ export function Settings() {
 
         <section className="settings__section" aria-labelledby="st-rhythm">
           <div>
-            <h2 id="st-rhythm">Study rhythm</h2>
-            <p className="small muted">Your usual study times. The planner and catch-up only ever schedule inside them.</p>
+            <h2 id="st-rhythm">Working rhythm</h2>
+            <p className="small muted">Your usual working times. The planner and catch-up only ever schedule inside them.</p>
           </div>
           <div className="stack gap-5">
             <AvailabilityEditor value={p.availability} onChange={(availability) => setP({ ...p, availability })} weekStartsOn={p.weekStartsOn} />
@@ -196,9 +196,18 @@ export function Settings() {
             <IconStorage aria-hidden="true" />
             <div className="notice__body">
               <p className="notice__title">Stored only in this browser</p>
-              <p>RESTART saves to this browser’s local storage on this device. There is no account and nothing is sent to a server, so it does not sync between devices. Clearing your browser data removes it — export a backup now and then.</p>
+              <p>RESTART saves to this browser’s local storage on this device. There is no account and nothing is sent to a server, so it does not sync between devices. Clearing your browser data removes it, so export a backup now and then.</p>
             </div>
           </div>
+          <details className="small">
+            <summary className="link-btn">Before this is used by many people</summary>
+            <ul className="stack gap-1 mt-2 muted">
+              <li>Sign-in and sync across devices would need a server. Neither exists yet.</li>
+              <li>Browser storage can be cleared by the browser, so regular backups matter.</li>
+              <li>Notifications and calendar import are not built.</li>
+              <li>The upgrade from the first version keeps a copy of your original data in this browser.</li>
+            </ul>
+          </details>
           <div className="row gap-2 wrap">
             <Button variant="outline" onClick={exportData}><IconDownload aria-hidden="true" /> Export backup (.json)</Button>
             <Button variant="outline" onClick={() => fileRef.current?.click()}><IconUpload aria-hidden="true" /> Import backup</Button>
@@ -233,7 +242,7 @@ export function Settings() {
           <dt><kbd>N</kbd></dt><dd>Park a thought</dd>
           <dt><kbd>/</kbd> or <kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search</dd>
           <dt><kbd>Esc</kbd></dt><dd>Close a dialog or menu</dd>
-          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Read the study-time chart day by day</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Read the focus-time chart day by day</dd>
         </dl>
       </section>
     </Page>

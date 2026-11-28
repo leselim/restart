@@ -153,12 +153,12 @@ export function prerequisitesMet(topic: Topic, topics: Topic[]): boolean {
 /**
  * The order in which topics should be studied next, per transparent rules:
  * in progress → needs review → not started (prerequisites met) → not started (blocked). Within a group,
- * keep the course's own order.
+ * keep the workspace's own order.
  */
-export function studyQueue(db: Pick<Database, 'topics' | 'courses' | 'modules'>, courseId?: ID): Topic[] {
-  const activeCourses = new Set(db.courses.filter((c) => !c.archived).map((c) => c.id));
-  const moduleOrder = new Map(db.modules.map((m) => [m.id, m.order]));
-  const courseOrder = new Map(db.courses.map((c) => [c.id, c.order]));
+export function studyQueue(db: Pick<Database, 'topics' | 'workspaces' | 'sections'>, workspaceId?: ID): Topic[] {
+  const activeWorkspaces = new Set(db.workspaces.filter((c) => !c.archived).map((c) => c.id));
+  const sectionOrder = new Map(db.sections.map((m) => [m.id, m.order]));
+  const workspaceOrder = new Map(db.workspaces.map((c) => [c.id, c.order]));
   const rank = (t: Topic) => {
     if (t.status === 'in_progress') return 0;
     if (t.status === 'needs_review') return 1;
@@ -166,12 +166,12 @@ export function studyQueue(db: Pick<Database, 'topics' | 'courses' | 'modules'>,
     return 9;
   };
   return db.topics
-    .filter((t) => activeCourses.has(t.courseId) && t.status !== 'completed' && (!courseId || t.courseId === courseId))
+    .filter((t) => activeWorkspaces.has(t.workspaceId) && t.status !== 'completed' && (!workspaceId || t.workspaceId === workspaceId))
     .sort(
       (a, b) =>
         rank(a) - rank(b) ||
-        (courseOrder.get(a.courseId) ?? 0) - (courseOrder.get(b.courseId) ?? 0) ||
-        (moduleOrder.get(a.moduleId) ?? 0) - (moduleOrder.get(b.moduleId) ?? 0) ||
+        (workspaceOrder.get(a.workspaceId) ?? 0) - (workspaceOrder.get(b.workspaceId) ?? 0) ||
+        (sectionOrder.get(a.sectionId) ?? 0) - (sectionOrder.get(b.sectionId) ?? 0) ||
         a.order - b.order,
     );
 }
@@ -180,7 +180,7 @@ export function studyQueue(db: Pick<Database, 'topics' | 'courses' | 'modules'>,
 
 export interface ProposedEntry extends Candidate {
   title: string;
-  courseId: ID;
+  workspaceId: ID;
   topicId: ID;
 }
 
@@ -204,7 +204,7 @@ export function proposeWeek(db: Database, dates: LocalDate[], now: Date = new Da
         const minutes = Math.min(len, slot.end - cursor);
         const topic = queue[qi % queue.length];
         qi++;
-        const p: ProposedEntry = { date, start: minutesToClock(cursor), durationMinutes: minutes, title: topic.title, courseId: topic.courseId, topicId: topic.id };
+        const p: ProposedEntry = { date, start: minutesToClock(cursor), durationMinutes: minutes, title: topic.title, workspaceId: topic.workspaceId, topicId: topic.id };
         proposals.push(p);
         working.push(toEntry(p, 'auto', now));
         cursor += minutes + 10; // a short break between back-to-back sessions
@@ -214,14 +214,14 @@ export function proposeWeek(db: Database, dates: LocalDate[], now: Date = new Da
   return proposals;
 }
 
-export function toEntry(p: ProposedEntry | (Candidate & { title: string; courseId: ID | null; topicId: ID | null }), origin: ScheduleEntry['origin'], now: Date = new Date(), extra: Partial<ScheduleEntry> = {}): ScheduleEntry {
+export function toEntry(p: ProposedEntry | (Candidate & { title: string; workspaceId: ID | null; topicId: ID | null }), origin: ScheduleEntry['origin'], now: Date = new Date(), extra: Partial<ScheduleEntry> = {}): ScheduleEntry {
   return {
     id: uid('sch'),
     date: p.date,
     start: p.start,
     durationMinutes: p.durationMinutes,
     title: p.title,
-    courseId: p.courseId,
+    workspaceId: p.workspaceId,
     topicId: p.topicId,
     taskId: null,
     importance: 'medium',

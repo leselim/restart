@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { baseDb, entry, NOW, task, withCourse } from './helpers';
+import { baseDb, entry, NOW, task, withWorkspace } from './helpers';
 import { applyPlan, buildPlan, collectBacklog } from '../src/lib/logic/catchup';
 import { updateTopic } from '../src/lib/data/mutations';
 import { isMissed } from '../src/lib/logic/schedule';
@@ -15,20 +15,20 @@ test('backlog ranks overdue first, then due date, then importance', () => {
     task({ title: 'Overdue', dueDate: '2026-10-19' }),
     task({ title: 'Due Friday, high', dueDate: '2026-10-23', importance: 'high' }),
     task({ title: 'Due next month', dueDate: '2026-11-20' }),
-    task({ title: 'Personal', kind: 'personal', dueDate: '2026-10-22' }),
+    task({ title: 'Errand with no workspace', dueDate: '2026-10-22' }),
   ];
   db.schedule = [entry({ date: '2026-10-20', start: '18:00', title: 'Missed, no deadline' })];
   const backlog = collectBacklog(db, 7, NOW);
-  assert.deepEqual(backlog.map((b) => b.title), ['Overdue', 'Due Friday, high', 'Due Friday, low', 'Missed, no deadline']);
+  assert.deepEqual(backlog.map((b) => b.title), ['Overdue', 'Errand with no workspace', 'Due Friday, high', 'Due Friday, low', 'Missed, no deadline']);
   assert.ok(backlog[0].reasons.some((r) => r.startsWith('Overdue')));
 });
 
 test('prerequisites are placed before the topics that depend on them', () => {
-  const { db: d0, courseId, topicIds: [a, b] } = withCourse(baseDb(), 'C', ['Basics', 'Advanced']);
+  const { db: d0, workspaceId, topicIds: [a, b] } = withWorkspace(baseDb(), 'C', ['Basics', 'Advanced']);
   const db = updateTopic(d0, b, { prerequisiteIds: [a] });
   db.schedule = [
-    entry({ date: '2026-10-19', start: '18:00', title: 'Advanced', topicId: b, courseId, importance: 'high' }),
-    entry({ date: '2026-10-20', start: '18:00', title: 'Basics', topicId: a, courseId, importance: 'low' }),
+    entry({ date: '2026-10-19', start: '18:00', title: 'Advanced', topicId: b, workspaceId, importance: 'high' }),
+    entry({ date: '2026-10-20', start: '18:00', title: 'Basics', topicId: a, workspaceId, importance: 'low' }),
   ];
   const backlog = collectBacklog(db, 7, NOW);
   assert.deepEqual(backlog.map((x) => x.title), ['Basics', 'Advanced']);

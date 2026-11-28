@@ -4,9 +4,12 @@ import { useDb } from '../lib/store';
 import { LogoMark, Wordmark } from './Logo';
 import {
   IconCheckpoint,
-  IconLearning,
-  IconMore,
+  IconChevronRight,
+  IconChevronDown,
+  IconWorkspace,
+  IconMind,
   IconOverview,
+  IconCalendarClock,
   IconPlanner,
   IconPlus,
   IconProgress,
@@ -27,13 +30,22 @@ interface ShellApi {
 const ShellContext = createContext<ShellApi>({ openCapture: () => {}, openSearch: () => {} });
 export const useShell = () => useContext(ShellContext);
 
+/** The five primary destinations. Everything else is reached from these screens or the "More" menu. */
 const NAV = [
-  { to: '/', label: 'Overview', icon: IconOverview },
-  { to: '/learning', label: 'My learning', icon: IconLearning },
-  { to: '/checkpoints', label: 'Where I left off', icon: IconCheckpoint },
+  { to: '/', label: 'Today', icon: IconOverview },
+  { to: '/workspaces', label: 'Workspaces', icon: IconWorkspace },
+  { to: '/focus', label: 'Focus', icon: IconTimer },
   { to: '/planner', label: 'Planner', icon: IconPlanner },
+  { to: '/reset', label: 'Mind reset', icon: IconMind },
+];
+
+/** Secondary destinations, in one menu on every screen size. */
+const MORE = [
+  { to: '/checkpoints', label: 'Saved places', icon: IconCheckpoint },
+  { to: '/thoughts', label: 'Parked thoughts', icon: IconThoughts },
+  { to: '/catch-up', label: 'Plans changed? Catch up', icon: IconCalendarClock },
   { to: '/progress', label: 'Progress', icon: IconProgress },
-  { to: '/thoughts', label: 'Thought parking lot', icon: IconThoughts },
+  { to: '/settings', label: 'Settings', icon: IconSettings },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -94,15 +106,15 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Link key={n.to} to={n.to} className="rail__item" aria-current={isActive(n.to, path) ? 'page' : undefined} aria-label={n.label}>
                   <n.icon size={20} aria-hidden="true" />
                   <span className="rail__label" aria-hidden="true">{n.label}</span>
-                  {n.to === '/thoughts' && inboxCount > 0 && <span className="rail__dot" aria-hidden="true" />}
+                  {n.to === '/focus' && sessionLive && <span className="rail__dot" aria-hidden="true" />}
                 </Link>
               ))}
             </div>
             <div className="rail__bottom">
-              <Link to="/session" className="rail__item" aria-current={isActive('/session', path) ? 'page' : undefined} aria-label={sessionLive ? 'Study session (in progress)' : 'Study session'}>
-                <IconTimer size={20} aria-hidden="true" />
-                <span className="rail__label" aria-hidden="true">{sessionLive ? 'Session in progress' : 'Study session'}</span>
-                {sessionLive && <span className="rail__dot" aria-hidden="true" />}
+              <Link to="/thoughts" className="rail__item" aria-current={isActive('/thoughts', path) ? 'page' : undefined} aria-label="Parked thoughts">
+                <IconThoughts size={20} aria-hidden="true" />
+                <span className="rail__label" aria-hidden="true">Parked thoughts</span>
+                {inboxCount > 0 && <span className="rail__dot" aria-hidden="true" />}
               </Link>
               <Link to="/settings" className="rail__item" aria-current={isActive('/settings', path) ? 'page' : undefined} aria-label="Settings">
                 <IconSettings size={20} aria-hidden="true" />
@@ -125,6 +137,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <IconButton label="Capture a thought" onClick={api.openCapture}>
                 <IconPlus aria-hidden="true" />
               </IconButton>
+              <Menu label="More" items={MORE.map((m) => ({ label: m.label, icon: <m.icon />, onSelect: () => navigate(m.to) }))} />
             </header>
             <div className="canvas__scroll">
               <main id="main" tabIndex={-1} style={{ outline: 'none' }}>
@@ -135,33 +148,14 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="tabbar" aria-label="Main">
-          <TabItem to="/" label="Overview" icon={<IconOverview size={20} />} path={path} />
-          <TabItem to="/learning" label="Learning" icon={<IconLearning size={20} />} path={path} />
-          <Link to="/session" className="tabbar__study" aria-label={sessionLive ? 'Study session (in progress)' : 'Start studying'} aria-current={isActive('/session', path) ? 'page' : undefined}>
+          <TabItem to="/" label="Today" icon={<IconOverview size={20} />} path={path} />
+          <TabItem to="/workspaces" label="Workspaces" icon={<IconWorkspace size={20} />} path={path} />
+          <Link to="/focus" className="tabbar__study" aria-label={sessionLive ? 'Focus session (in progress)' : 'Start focusing'} aria-current={isActive('/focus', path) ? 'page' : undefined}>
             <IconPlay size={22} aria-hidden="true" />
             {sessionLive && <span className="rail__dot" aria-hidden="true" />}
           </Link>
           <TabItem to="/planner" label="Planner" icon={<IconPlanner size={20} />} path={path} />
-          <div className="tabbar__more">
-            <Menu
-              label="More"
-              direction="up"
-              triggerClassName="tabbar__item"
-              trigger={
-                <>
-                  <IconMore size={20} aria-hidden="true" />
-                  More
-                </>
-              }
-              items={[
-                { label: 'Where I left off', icon: <IconCheckpoint />, onSelect: () => navigate('/checkpoints') },
-                { label: 'Thought parking lot', icon: <IconThoughts />, onSelect: () => navigate('/thoughts') },
-                { label: 'Catch-up', icon: <IconPlanner />, onSelect: () => navigate('/catch-up') },
-                { label: 'Progress', icon: <IconProgress />, onSelect: () => navigate('/progress') },
-                { label: 'Settings', icon: <IconSettings />, onSelect: () => navigate('/settings'), separatorBefore: true },
-              ]}
-            />
-          </div>
+          <TabItem to="/reset" label="Mind reset" icon={<IconMind size={20} />} path={path} />
         </nav>
       </div>
 
@@ -205,7 +199,7 @@ export function Page({
   const inboxCount = db.thoughts.filter((t) => t.status === 'inbox').length;
 
   useEffect(() => {
-    document.title = typeof title === 'string' ? `${title} · RESTART` : 'RESTART';
+    document.title = typeof title === 'string' ? `${title}, RESTART` : 'RESTART';
   }, [title]);
 
   return (
@@ -215,7 +209,7 @@ export function Page({
           {breadcrumbs.map((b, i) => (
             <span key={i} className="row gap-2">
               {b.to ? <Link to={b.to}>{b.label}</Link> : <span aria-current="page">{b.label}</span>}
-              {i < breadcrumbs.length - 1 && <span aria-hidden="true">/</span>}
+              {i < breadcrumbs.length - 1 && <IconChevronRight size={12} className="breadcrumbs__sep" aria-hidden="true" />}
             </span>
           ))}
         </nav>
@@ -235,10 +229,18 @@ export function Page({
             <IconThoughts aria-hidden="true" />
             {inboxCount > 0 && <span className="icon-btn__badge" aria-hidden="true">{inboxCount > 9 ? '9+' : inboxCount}</span>}
           </IconButton>
-          <Link to="/settings" className="user-pill" aria-label={`Settings for ${name || 'your profile'}`}>
-            <span className="avatar" aria-hidden="true">{initials === 'You' ? 'Y' : initials}</span>
-            <span>{name || 'Your profile'}</span>
-          </Link>
+          <Menu
+            label="More"
+            triggerClassName="user-pill"
+            trigger={
+              <>
+                <span className="avatar" aria-hidden="true">{initials === 'You' ? 'Y' : initials}</span>
+                <span>{name || 'Your profile'}</span>
+                <IconChevronDown size={14} aria-hidden="true" />
+              </>
+            }
+            items={MORE.map((m, i) => ({ label: m.label, icon: <m.icon />, onSelect: () => navigate(m.to), separatorBefore: i === MORE.length - 1 }))}
+          />
         </div>
       </div>
       {children}

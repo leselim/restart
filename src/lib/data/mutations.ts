@@ -4,15 +4,16 @@ import type {
   ActiveSession,
   Checkpoint,
   ConceptMark,
-  Course,
+  Workspace,
   Database,
   Deadline,
   ID,
-  Module,
+  MindReset,
+  Section,
   Preferences,
   Reflection,
   ScheduleEntry,
-  StudySession,
+  FocusSession,
   Task,
   Thought,
   Topic,
@@ -25,28 +26,42 @@ import { toLocalDate } from '../dates';
 
 const stamp = (now: Date) => now.toISOString();
 
-// ---------- Courses ----------
+// ---------- Workspaces ----------
 
-export interface CourseInput {
+export interface WorkspaceInput {
   title: string;
-  code: string;
-  description: string;
-  tint: Course['tint'];
+  tint: Workspace['tint'];
+  kind?: Workspace['kind'];
+  code?: string;
+  description?: string;
+  goal?: string;
+  deadline?: string | null;
+  notes?: string;
 }
 
-export function createCourse(db: Database, input: CourseInput, now = new Date()): { db: Database; course: Course; module: Module } {
-  const course: Course = {
-    id: uid('co'),
-    ...input,
+/**
+ * A general workspace starts with no sections: tasks can be added straight away.
+ * A learning workspace starts with one section because its topics always live inside a section.
+ */
+export function createWorkspace(db: Database, input: WorkspaceInput, now = new Date()): { db: Database; workspace: Workspace; section: Section | null } {
+  const kind = input.kind ?? 'general';
+  const workspace: Workspace = {
+    id: uid('ws'),
     title: input.title.trim(),
-    code: (input.code.trim() || deriveCode(input.title)).toUpperCase().slice(0, 4),
+    kind,
+    code: kind === 'learning' ? ((input.code ?? '').trim() || deriveCode(input.title)).toUpperCase().slice(0, 4) : '',
+    description: (input.description ?? '').trim(),
+    goal: (input.goal ?? '').trim(),
+    deadline: input.deadline || null,
+    notes: input.notes ?? '',
+    tint: input.tint,
     archived: false,
-    order: Math.max(-1, ...db.courses.map((c) => c.order)) + 1,
+    order: Math.max(-1, ...db.workspaces.map((c) => c.order)) + 1,
     createdAt: stamp(now),
     updatedAt: stamp(now),
   };
-  const module: Module = { id: uid('mo'), courseId: course.id, title: 'General', order: 0 };
-  return { db: { ...db, courses: [...db.courses, course], modules: [...db.modules, module] }, course, module };
+  const section: Section | null = kind === 'learning' ? { id: uid('sc'), workspaceId: workspace.id, title: 'General', order: 0 } : null;
+  return { db: { ...db, workspaces: [...db.workspaces, workspace], sections: section ? [...db.sections, section] : db.sections }, workspace, section };
 }
 
 export function deriveCode(title: string): string {
@@ -60,81 +75,86 @@ export function deriveCode(title: string): string {
     .toUpperCase();
 }
 
-export function updateCourse(db: Database, id: ID, patch: Partial<Omit<Course, 'id' | 'createdAt'>>, now = new Date()): Database {
-  return { ...db, courses: db.courses.map((c) => (c.id === id ? { ...c, ...patch, updatedAt: stamp(now) } : c)) };
+export function updateWorkspace(db: Database, id: ID, patch: Partial<Omit<Workspace, 'id' | 'createdAt'>>, now = new Date()): Database {
+  return { ...db, workspaces: db.workspaces.map((c) => (c.id === id ? { ...c, ...patch, updatedAt: stamp(now) } : c)) };
 }
 
-export function deleteCourse(db: Database, id: ID): Database {
-  const topicIds = new Set(db.topics.filter((t) => t.courseId === id).map((t) => t.id));
+export function deleteWorkspace(db: Database, id: ID): Database {
+  const topicIds = new Set(db.topics.filter((t) => t.workspaceId === id).map((t) => t.id));
   return {
     ...db,
-    courses: db.courses.filter((c) => c.id !== id),
-    modules: db.modules.filter((m) => m.courseId !== id),
-    topics: db.topics.filter((t) => t.courseId !== id).map((t) => ({ ...t, prerequisiteIds: t.prerequisiteIds.filter((p) => !topicIds.has(p)) })),
-    checkpoints: db.checkpoints.filter((c) => c.courseId !== id),
-    sessions: db.sessions.filter((s) => s.courseId !== id),
-    activeSession: db.activeSession?.courseId === id ? null : db.activeSession,
-    schedule: db.schedule.filter((e) => e.courseId !== id),
-    tasks: db.tasks.map((t) => (t.courseId === id ? { ...t, courseId: null, topicId: null } : t)),
-    deadlines: db.deadlines.map((d) => (d.courseId === id ? { ...d, courseId: null } : d)),
+    workspaces: db.workspaces.filter((c) => c.id !== id),
+    sections: db.sections.filter((m) => m.workspaceId !== id),
+    topics: db.topics.filter((t) => t.workspaceId !== id).map((t) => ({ ...t, prerequisiteIds: t.prerequisiteIds.filter((p) => !topicIds.has(p)) })),
+    checkpoints: db.checkpoints.filter((c) => c.workspaceId !== id),
+    sessions: db.sessions.filter((s) => s.workspaceId !== id),
+    activeSession: db.activeSession?.workspaceId === id ? null : db.activeSession,
+    schedule: db.schedule.filter((e) => e.workspaceId !== id),
+    tasks: db.tasks.map((t) => (t.workspaceId === id ? { ...t, workspaceId: null, sectionId: null, topicId: null } : t)),
+    deadlines: db.deadlines.map((d) => (d.workspaceId === id ? { ...d, workspaceId: null } : d)),
   };
 }
 
-// ---------- Modules ----------
+// ---------- Sections ----------
 
-export function addModule(db: Database, courseId: ID, title: string): { db: Database; module: Module } {
-  const order = Math.max(-1, ...db.modules.filter((m) => m.courseId === courseId).map((m) => m.order)) + 1;
-  const module: Module = { id: uid('mo'), courseId, title: title.trim(), order };
-  return { db: { ...db, modules: [...db.modules, module] }, module };
+export function addSection(db: Database, workspaceId: ID, title: string): { db: Database; section: Section } {
+  const order = Math.max(-1, ...db.sections.filter((m) => m.workspaceId === workspaceId).map((m) => m.order)) + 1;
+  const section: Section = { id: uid('sc'), workspaceId, title: title.trim(), order };
+  return { db: { ...db, sections: [...db.sections, section] }, section };
 }
 
-export function renameModule(db: Database, id: ID, title: string): Database {
-  return { ...db, modules: db.modules.map((m) => (m.id === id ? { ...m, title: title.trim() } : m)) };
+export function renameSection(db: Database, id: ID, title: string): Database {
+  return { ...db, sections: db.sections.map((m) => (m.id === id ? { ...m, title: title.trim() } : m)) };
 }
 
-/** Deleting a module moves its topics to another module in the same course rather than losing them. */
-export function deleteModule(db: Database, id: ID): Database {
-  const mod = db.modules.find((m) => m.id === id);
+/**
+ * Deleting a section never deletes work. Its tasks simply lose their section, and its topics move to a sibling
+ * section. A section that still holds topics cannot be deleted when it is the workspace's last one.
+ */
+export function deleteSection(db: Database, id: ID): Database {
+  const mod = db.sections.find((m) => m.id === id);
   if (!mod) return db;
-  const siblings = db.modules.filter((m) => m.courseId === mod.courseId && m.id !== id).sort((a, b) => a.order - b.order);
+  const siblings = db.sections.filter((m) => m.workspaceId === mod.workspaceId && m.id !== id).sort((a, b) => a.order - b.order);
   const target = siblings[0];
-  if (!target) return db; // never delete the last module of a course
-  const maxOrder = Math.max(-1, ...db.topics.filter((t) => t.moduleId === target.id).map((t) => t.order));
+  const hasTopics = db.topics.some((t) => t.sectionId === id);
+  if (!target && hasTopics) return db;
+  const maxOrder = target ? Math.max(-1, ...db.topics.filter((t) => t.sectionId === target.id).map((t) => t.order)) : 0;
   let i = 0;
   return {
     ...db,
-    modules: db.modules.filter((m) => m.id !== id),
-    topics: db.topics.map((t) => (t.moduleId === id ? { ...t, moduleId: target.id, order: maxOrder + ++i } : t)),
+    sections: db.sections.filter((m) => m.id !== id),
+    topics: target ? db.topics.map((t) => (t.sectionId === id ? { ...t, sectionId: target.id, order: maxOrder + ++i } : t)) : db.topics,
+    tasks: db.tasks.map((t) => (t.sectionId === id ? { ...t, sectionId: null } : t)),
   };
 }
 
-export function moveModule(db: Database, id: ID, direction: -1 | 1): Database {
-  const mod = db.modules.find((m) => m.id === id);
+export function moveSection(db: Database, id: ID, direction: -1 | 1): Database {
+  const mod = db.sections.find((m) => m.id === id);
   if (!mod) return db;
-  const list = db.modules.filter((m) => m.courseId === mod.courseId).sort((a, b) => a.order - b.order);
+  const list = db.sections.filter((m) => m.workspaceId === mod.workspaceId).sort((a, b) => a.order - b.order);
   const idx = list.findIndex((m) => m.id === id);
   const swap = list[idx + direction];
   if (!swap) return db;
-  return { ...db, modules: db.modules.map((m) => (m.id === mod.id ? { ...m, order: swap.order } : m.id === swap.id ? { ...m, order: mod.order } : m)) };
+  return { ...db, sections: db.sections.map((m) => (m.id === mod.id ? { ...m, order: swap.order } : m.id === swap.id ? { ...m, order: mod.order } : m)) };
 }
 
 // ---------- Topics ----------
 
 export interface TopicInput {
   title: string;
-  moduleId: ID;
+  sectionId: ID;
   position?: string;
   estimateMinutes?: number;
   status?: TopicStatus;
 }
 
-export function addTopic(db: Database, courseId: ID, input: TopicInput, now = new Date()): { db: Database; topic: Topic } {
-  const order = Math.max(-1, ...db.topics.filter((t) => t.moduleId === input.moduleId).map((t) => t.order)) + 1;
+export function addTopic(db: Database, workspaceId: ID, input: TopicInput, now = new Date()): { db: Database; topic: Topic } {
+  const order = Math.max(-1, ...db.topics.filter((t) => t.sectionId === input.sectionId).map((t) => t.order)) + 1;
   const status = input.status ?? (input.position?.trim() ? 'in_progress' : 'not_started');
   const topic: Topic = {
     id: uid('tp'),
-    courseId,
-    moduleId: input.moduleId,
+    workspaceId,
+    sectionId: input.sectionId,
     title: input.title.trim(),
     status,
     understanding: 'unrated',
@@ -152,7 +172,7 @@ export function addTopic(db: Database, courseId: ID, input: TopicInput, now = ne
   return { db: { ...db, topics: [...db.topics, topic] }, topic };
 }
 
-export function updateTopic(db: Database, id: ID, patch: Partial<Omit<Topic, 'id' | 'courseId' | 'createdAt'>>, now = new Date()): Database {
+export function updateTopic(db: Database, id: ID, patch: Partial<Omit<Topic, 'id' | 'workspaceId' | 'createdAt'>>, now = new Date()): Database {
   return {
     ...db,
     topics: db.topics.map((t) => {
@@ -183,39 +203,42 @@ export function deleteTopic(db: Database, id: ID): Database {
   return {
     ...db,
     topics: db.topics.filter((t) => t.id !== id).map((t) => ({ ...t, prerequisiteIds: t.prerequisiteIds.filter((p) => p !== id) })),
-    checkpoints: db.checkpoints.filter((c) => c.topicId !== id),
-    sessions: db.sessions.filter((s) => s.topicId !== id),
-    activeSession: db.activeSession?.topicId === id ? null : db.activeSession,
+    // History is kept: records that pointed at the topic simply lose the link.
+    checkpoints: db.checkpoints.map((c) => (c.topicId === id ? { ...c, topicId: null } : c)),
+    sessions: db.sessions.map((s) => (s.topicId === id ? { ...s, topicId: null } : s)),
+    activeSession: db.activeSession?.topicId === id ? { ...db.activeSession, topicId: null } : db.activeSession,
     schedule: db.schedule.map((e) => (e.topicId === id ? { ...e, topicId: null } : e)),
     tasks: db.tasks.map((t) => (t.topicId === id ? { ...t, topicId: null } : t)),
   };
 }
 
-/** Move a topic up or down within its module, or into the neighbouring module at the edges. */
+/** Move a topic up or down within its section, or into the neighbouring section at the edges. */
 export function moveTopic(db: Database, id: ID, direction: -1 | 1): Database {
   const topic = db.topics.find((t) => t.id === id);
   if (!topic) return db;
-  const siblings = db.topics.filter((t) => t.moduleId === topic.moduleId).sort((a, b) => a.order - b.order);
+  const siblings = db.topics.filter((t) => t.sectionId === topic.sectionId).sort((a, b) => a.order - b.order);
   const idx = siblings.findIndex((t) => t.id === id);
   const swap = siblings[idx + direction];
   if (swap) {
     return { ...db, topics: db.topics.map((t) => (t.id === topic.id ? { ...t, order: swap.order } : t.id === swap.id ? { ...t, order: topic.order } : t)) };
   }
-  const modules = db.modules.filter((m) => m.courseId === topic.courseId).sort((a, b) => a.order - b.order);
-  const mIdx = modules.findIndex((m) => m.id === topic.moduleId);
-  const target = modules[mIdx + direction];
+  const sections = db.sections.filter((m) => m.workspaceId === topic.workspaceId).sort((a, b) => a.order - b.order);
+  const mIdx = sections.findIndex((m) => m.id === topic.sectionId);
+  const target = sections[mIdx + direction];
   if (!target) return db;
-  const targetTopics = db.topics.filter((t) => t.moduleId === target.id);
+  const targetTopics = db.topics.filter((t) => t.sectionId === target.id);
   const order = direction === 1 ? Math.min(1, ...targetTopics.map((t) => t.order)) - 1 : Math.max(-1, ...targetTopics.map((t) => t.order)) + 1;
-  return { ...db, topics: db.topics.map((t) => (t.id === id ? { ...t, moduleId: target.id, order } : t)) };
+  return { ...db, topics: db.topics.map((t) => (t.id === id ? { ...t, sectionId: target.id, order } : t)) };
 }
 
 // ---------- Sessions ----------
 
 export interface StartSessionInput {
-  courseId: ID;
-  topicId: ID;
-  task: string;
+  /** All three may be null: an independent session needs no workspace. */
+  workspaceId: ID | null;
+  topicId: ID | null;
+  taskId: ID | null;
+  label: string;
   objective: string;
   timerMinutes: number | null;
   scheduleEntryId: ID | null;
@@ -223,7 +246,7 @@ export interface StartSessionInput {
 
 export function startSession(db: Database, input: StartSessionInput, now = new Date()): Database {
   if (db.activeSession) return db; // one session at a time; the UI offers to resume instead
-  const topic = db.topics.find((t) => t.id === input.topicId);
+  const topic = input.topicId ? db.topics.find((t) => t.id === input.topicId) : undefined;
   const active: ActiveSession = {
     id: uid('se'),
     ...input,
@@ -234,7 +257,7 @@ export function startSession(db: Database, input: StartSessionInput, now = new D
     concepts: [],
     phase: 'active',
     endedAt: null,
-    draft: { covered: '', understood: '', confusing: '', position: topic?.position ?? '', nextAction: '' },
+    draft: { covered: '', completed: '', unresolved: '', position: topic?.position ?? '', nextAction: '' },
     updatedAt: stamp(now),
   };
   const topics = topic && topic.status === 'not_started' ? db.topics.map((t) => (t.id === topic.id ? { ...t, status: 'in_progress' as const, updatedAt: stamp(now) } : t)) : db.topics;
@@ -251,19 +274,21 @@ export function discardSession(db: Database): Database {
 
 export interface FinishInput {
   covered: string;
-  understood: string;
-  confusing: string;
+  completed: string;
+  unresolved: string;
   position: string;
   nextAction: string;
   understanding: Understanding;
+  /** Only used when the session belongs to a learning topic. */
   status: TopicStatus;
   createFollowUp: boolean;
 }
 
 export interface FinishResult {
   db: Database;
-  session: StudySession;
-  checkpoint: Checkpoint;
+  session: FocusSession;
+  /** Null when every field was left empty: the time is still logged, but there is no place to save. */
+  checkpoint: Checkpoint | null;
   followUp: Task | null;
 }
 
@@ -278,14 +303,16 @@ export function finishSession(db: Database, input: FinishInput, now = new Date()
   const s = raw.endedAt ? raw : endSession(raw, now);
   const minutes = activeMinutes(s, now);
   const existingSession = db.sessions.find((x) => x.id === s.id);
-  const checkpointId = existingSession?.checkpointId ?? uid('cp');
-  const topic = db.topics.find((t) => t.id === s.topicId);
+  const hasPlace = [input.covered, input.completed, input.unresolved, input.position, input.nextAction].some((v) => v.trim());
+  const checkpointId = hasPlace ? (existingSession?.checkpointId ?? uid('cp')) : null;
+  const topic = s.topicId ? db.topics.find((t) => t.id === s.topicId) : undefined;
 
-  const session: StudySession = {
+  const session: FocusSession = {
     id: s.id,
-    courseId: s.courseId,
+    workspaceId: s.workspaceId,
     topicId: s.topicId,
-    task: s.task,
+    taskId: s.taskId,
+    label: s.label,
     objective: s.objective,
     startedAt: s.startedAt,
     endedAt: s.endedAt ?? stamp(now),
@@ -295,15 +322,16 @@ export function finishSession(db: Database, input: FinishInput, now = new Date()
     scheduleEntryId: s.scheduleEntryId,
     checkpointId,
   };
-  const checkpoint: Checkpoint = {
+  const checkpoint: Checkpoint | null = !checkpointId ? null : {
     id: checkpointId,
-    courseId: s.courseId,
+    workspaceId: s.workspaceId,
     topicId: s.topicId,
+    taskId: s.taskId,
     sessionId: s.id,
     position: input.position.trim(),
     covered: input.covered.trim(),
-    understood: input.understood.trim(),
-    confusing: input.confusing.trim(),
+    completed: input.completed.trim(),
+    unresolved: input.unresolved.trim(),
     nextAction: input.nextAction.trim(),
     understanding: input.understanding,
     resourceUrl: topic?.resources[0]?.url ?? '',
@@ -314,24 +342,28 @@ export function finishSession(db: Database, input: FinishInput, now = new Date()
     updatedAt: stamp(now),
   };
 
-  // A newer checkpoint for the same topic supersedes the older open ones.
-  const checkpoints = [
-    ...db.checkpoints
-      .filter((c) => c.id !== checkpointId)
-      .map((c) => (c.topicId === s.topicId && !c.resolved && !c.confusing.trim() ? { ...c, resolved: true, updatedAt: stamp(now) } : c)),
-    checkpoint,
-  ];
+  // A newer checkpoint for the same place supersedes the older open ones.
+  const place = checkpoint ? placeKey(checkpoint) : null;
+  const checkpoints = checkpoint
+    ? [
+        ...db.checkpoints
+          .filter((c) => c.id !== checkpointId)
+          .map((c) => (placeKey(c) === place && !c.resolved && !c.unresolved.trim() ? { ...c, resolved: true, updatedAt: stamp(now) } : c)),
+        checkpoint,
+      ]
+    : db.checkpoints;
 
   let followUp: Task | null = null;
   let tasks = db.tasks;
-  if (input.createFollowUp && input.confusing.trim()) {
+  if (input.createFollowUp && input.unresolved.trim()) {
     followUp = {
       id: uid('tk'),
-      title: `Clear up: ${firstLine(input.confusing)}`,
-      description: input.confusing.trim(),
-      kind: 'study',
-      courseId: s.courseId,
+      title: `Clear up: ${firstLine(input.unresolved)}`,
+      description: input.unresolved.trim(),
+      workspaceId: s.workspaceId,
+      sectionId: s.taskId ? (db.tasks.find((t) => t.id === s.taskId)?.sectionId ?? null) : null,
       topicId: s.topicId,
+      priorityDate: null,
       importance: 'medium',
       estimateMinutes: 25,
       dueDate: null,
@@ -352,7 +384,7 @@ export function finishSession(db: Database, input: FinishInput, now = new Date()
     schedule: db.schedule.map((e) => (e.id === s.scheduleEntryId ? { ...e, status: 'completed', sessionId: s.id } : e)),
   };
   if (topic) {
-    next = updateTopic(next, topic.id, { position: input.position.trim(), understanding: input.understanding, status: input.status }, now);
+    next = updateTopic(next, topic.id, { ...(input.position.trim() ? { position: input.position.trim() } : {}), understanding: input.understanding, status: input.status }, now);
   }
   return { db: next, session, checkpoint, followUp };
 }
@@ -363,14 +395,65 @@ function firstLine(text: string): string {
 }
 
 /** Status the checkpoint form suggests — never "completed" when something is still unclear. */
-export function suggestedStatus(topic: Topic | undefined, input: { confusing: string; understanding: Understanding }, concepts: ConceptMark[]): TopicStatus {
-  const unclear = input.confusing.trim().length > 0 || concepts.some((c) => c.level === 'needs_work') || input.understanding === 'shaky';
+export function suggestedStatus(topic: Topic | undefined, input: { unresolved: string; understanding: Understanding }, concepts: ConceptMark[]): TopicStatus {
+  const unclear = input.unresolved.trim().length > 0 || concepts.some((c) => c.level === 'needs_work') || input.understanding === 'shaky';
   if (unclear) return 'needs_review';
   if (topic?.status === 'completed') return 'completed';
   return 'in_progress';
 }
 
 // ---------- Checkpoints ----------
+
+/** The thing a checkpoint is about, most specific first. Checkpoints with the same key replace each other as "current". */
+export function placeKey(c: Pick<Checkpoint, 'topicId' | 'taskId' | 'workspaceId'>): string {
+  return c.topicId ? `topic:${c.topicId}` : c.taskId ? `task:${c.taskId}` : c.workspaceId ? `workspace:${c.workspaceId}` : 'none';
+}
+
+export interface SaveCheckpointInput {
+  workspaceId: ID | null;
+  taskId?: ID | null;
+  topicId?: ID | null;
+  position?: string;
+  covered?: string;
+  completed?: string;
+  unresolved?: string;
+  nextAction?: string;
+  understanding?: Understanding;
+}
+
+/** Save a place without running a timed session. Every field is optional, but a checkpoint with nothing in it is not saved. */
+export function saveCheckpoint(db: Database, input: SaveCheckpointInput, now = new Date()): { db: Database; checkpoint: Checkpoint } | null {
+  const text = (v?: string) => (v ?? '').trim();
+  if (![input.position, input.covered, input.completed, input.unresolved, input.nextAction].some((v) => text(v))) return null;
+  const topic = input.topicId ? db.topics.find((t) => t.id === input.topicId) : undefined;
+  const checkpoint: Checkpoint = {
+    id: uid('cp'),
+    workspaceId: input.workspaceId ?? topic?.workspaceId ?? null,
+    topicId: input.topicId ?? null,
+    taskId: input.taskId ?? null,
+    sessionId: null,
+    position: text(input.position),
+    covered: text(input.covered),
+    completed: text(input.completed),
+    unresolved: text(input.unresolved),
+    nextAction: text(input.nextAction),
+    understanding: input.understanding ?? 'unrated',
+    resourceUrl: topic?.resources[0]?.url ?? '',
+    sessionDate: stamp(now),
+    durationMinutes: 0,
+    resolved: false,
+    createdAt: stamp(now),
+    updatedAt: stamp(now),
+  };
+  const place = placeKey(checkpoint);
+  const checkpoints = [
+    ...db.checkpoints.map((c) => (placeKey(c) === place && !c.resolved && !c.unresolved.trim() ? { ...c, resolved: true, updatedAt: stamp(now) } : c)),
+    checkpoint,
+  ];
+  let next: Database = { ...db, checkpoints };
+  if (topic && checkpoint.position) next = updateTopic(next, topic.id, { position: checkpoint.position }, now);
+  return { db: next, checkpoint };
+}
 
 export function updateCheckpoint(db: Database, id: ID, patch: Partial<Omit<Checkpoint, 'id' | 'createdAt'>>, now = new Date()): Database {
   return { ...db, checkpoints: db.checkpoints.map((c) => (c.id === id ? { ...c, ...patch, updatedAt: stamp(now) } : c)) };
@@ -411,18 +494,21 @@ export function deleteThought(db: Database, id: ID): Database {
 export interface TaskInput {
   title: string;
   description: string;
-  kind: Task['kind'];
-  courseId: ID | null;
+  workspaceId: ID | null;
+  sectionId?: ID | null;
   topicId: ID | null;
   importance: Task['importance'];
   estimateMinutes: number;
   dueDate: string | null;
+  priorityDate?: string | null;
 }
 
 export function addTask(db: Database, input: TaskInput, now = new Date(), sourceThoughtId: ID | null = null): { db: Database; task: Task } {
   const task: Task = {
     id: uid('tk'),
     ...input,
+    sectionId: input.sectionId ?? null,
+    priorityDate: input.priorityDate ?? null,
     title: input.title.trim(),
     description: input.description.trim(),
     dueDate: input.dueDate || null,
@@ -446,10 +532,29 @@ export function updateTask(db: Database, id: ID, patch: Partial<Omit<Task, 'id' 
   };
 }
 
+/** The most priorities suggested for one day. A soft limit: other tasks stay fully usable. */
+export const MAX_PRIORITIES = 3;
+
+/** Open tasks chosen as a given day's priorities. */
+export function prioritiesFor(db: Database, date: string): Task[] {
+  return db.tasks.filter((t) => t.status === 'open' && t.priorityDate === date);
+}
+
+/** Choose or release a priority for `date`. Refuses a fourth rather than silently dropping one. */
+export function setPriority(db: Database, taskId: ID, date: string | null): { db: Database; ok: boolean } {
+  const task = db.tasks.find((t) => t.id === taskId);
+  if (!task) return { db, ok: false };
+  if (date && task.priorityDate !== date && prioritiesFor(db, date).length >= MAX_PRIORITIES) return { db, ok: false };
+  return { db: { ...db, tasks: db.tasks.map((t) => (t.id === taskId ? { ...t, priorityDate: date } : t)) }, ok: true };
+}
+
 export function deleteTask(db: Database, id: ID): Database {
   return {
     ...db,
     tasks: db.tasks.filter((t) => t.id !== id),
+    checkpoints: db.checkpoints.map((c) => (c.taskId === id ? { ...c, taskId: null } : c)),
+    sessions: db.sessions.map((x) => (x.taskId === id ? { ...x, taskId: null } : x)),
+    activeSession: db.activeSession?.taskId === id ? { ...db.activeSession, taskId: null } : db.activeSession,
     schedule: db.schedule.map((e) => (e.taskId === id ? { ...e, taskId: null } : e)),
     thoughts: db.thoughts.map((t) => (t.taskId === id ? { ...t, taskId: null, status: 'inbox' } : t)),
   };
@@ -493,7 +598,7 @@ export function deleteScheduleEntry(db: Database, id: ID): Database {
 
 // ---------- Deadlines, reflections, preferences ----------
 
-export function addDeadline(db: Database, input: Pick<Deadline, 'title' | 'courseId' | 'dueDate' | 'importance'>, now = new Date()): Database {
+export function addDeadline(db: Database, input: Pick<Deadline, 'title' | 'workspaceId' | 'dueDate' | 'importance'>, now = new Date()): Database {
   const d: Deadline = { id: uid('dl'), ...input, title: input.title.trim(), done: false, createdAt: stamp(now) };
   return { ...db, deadlines: [...db.deadlines, d] };
 }
@@ -521,4 +626,91 @@ export function updatePreferences(db: Database, patch: Partial<Preferences>): Da
 
 export function todayKey(now = new Date()): string {
   return toLocalDate(now);
+}
+
+
+// ---------- Mind reset ----------
+
+export interface MindResetInput {
+  /** Every task the person wrote down. `today` marks the one to three they will finish today. */
+  tasks: Array<{ title: string; today: boolean }>;
+  /** Choices being avoided. `settle` carries the smallest next step for the one to settle this week. */
+  choices: Array<{ title: string; settle?: { step: string; dueDate: string } }>;
+  /** Ideas worth keeping. `begin` blocks time on the planner for the one that excites most. */
+  ideas: Array<{ title: string; begin?: { date: string; start: string; durationMinutes: number } }>;
+  /** Only the number of released worries is recorded, never their text. */
+  releasedCount: number;
+}
+
+export interface MindResetResult {
+  db: Database;
+  reset: MindReset;
+}
+
+const personalTask = (title: string, over: Partial<TaskInput> = {}): TaskInput => ({
+  title,
+  description: '',
+  workspaceId: null,
+  topicId: null,
+  importance: 'medium',
+  estimateMinutes: 15,
+  dueDate: null,
+  ...over,
+});
+
+/**
+ * Turn a finished mind reset into ordinary data: tasks become personal tasks (today's focus is due today),
+ * choices and ideas land in the thought parking lot, and the two "next moves" become a real task and, for the
+ * idea, a planned 30 minute block. Nothing here touches workspace data.
+ */
+export function completeMindReset(db: Database, input: MindResetInput, now = new Date()): MindResetResult {
+  let next = db;
+  const todayStr = toLocalDate(now);
+  const clean = (t: string) => t.trim().slice(0, 160);
+
+  let focusTasks = 0;
+  let tasks = 0;
+  for (const t of input.tasks) {
+    const title = clean(t.title);
+    if (!title) continue;
+    tasks++;
+    if (t.today) focusTasks++;
+    next = addTask(next, personalTask(title, t.today ? { importance: 'high', dueDate: todayStr, priorityDate: todayStr } : {}), now).db;
+  }
+
+  let choices = 0;
+  for (const c of input.choices) {
+    const title = clean(c.title);
+    if (!title) continue;
+    choices++;
+    const added = addThought(next, { title, description: '', category: 'choice', dueDate: null }, now);
+    next = added.db;
+    const step = c.settle ? clean(c.settle.step) : '';
+    if (c.settle && step) {
+      next = convertThought(next, added.thought.id, personalTask(step, { description: `First step toward: ${title}`, importance: 'high', dueDate: c.settle.dueDate }), null, now).db;
+    }
+  }
+
+  let ideas = 0;
+  for (const i of input.ideas) {
+    const title = clean(i.title);
+    if (!title) continue;
+    ideas++;
+    const added = addThought(next, { title, description: '', category: 'idea', dueDate: null }, now);
+    next = added.db;
+    if (i.begin) {
+      const { date, start, durationMinutes } = i.begin;
+      next = convertThought(
+        next,
+        added.thought.id,
+        personalTask(`Begin: ${title}`, { estimateMinutes: durationMinutes, dueDate: date }),
+        { date, start, durationMinutes, title: `Begin: ${title}`, workspaceId: null, topicId: null, importance: 'medium', status: 'planned', sessionId: null, origin: 'manual', replacedById: null },
+        now,
+      ).db;
+    }
+  }
+
+  const reset: MindReset = { id: uid('mr'), createdAt: stamp(now), tasks, focusTasks, choices, ideas, released: Math.max(0, Math.floor(input.releasedCount)) };
+  next = { ...next, resets: [reset, ...next.resets] };
+  return { db: next, reset };
 }

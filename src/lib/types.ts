@@ -24,7 +24,8 @@ export interface AvailabilityWindow {
 
 export interface Preferences {
   displayName: string;
-  studying: string;
+  /** Free text: what the person is working on right now. */
+  workingOn: string;
   goals: string[];
   availability: AvailabilityWindow[];
   sessionMinutes: number;
@@ -41,11 +42,24 @@ export interface Resource {
   url: string;
 }
 
-export interface Course {
+/**
+ * 'general' workspaces hold tasks, optionally grouped into sections.
+ * 'learning' workspaces add topics with understanding ratings and review (the original course model).
+ */
+export type WorkspaceKind = 'general' | 'learning';
+
+export interface Workspace {
   id: ID;
   title: string;
+  kind: WorkspaceKind;
+  /** Short label such as a course code. Learning workspaces only; may be empty. */
   code: string;
   description: string;
+  /** Optional goal in the person's own words. */
+  goal: string;
+  /** Optional target date for the whole workspace. */
+  deadline: LocalDate | null;
+  notes: string;
   tint: Tint;
   archived: boolean;
   order: number;
@@ -54,9 +68,10 @@ export interface Course {
   sample?: boolean;
 }
 
-export interface Module {
+/** Optional grouping inside a workspace. A workspace never needs one. */
+export interface Section {
   id: ID;
-  courseId: ID;
+  workspaceId: ID;
   title: string;
   order: number;
   sample?: boolean;
@@ -64,8 +79,8 @@ export interface Module {
 
 export interface Topic {
   id: ID;
-  courseId: ID;
-  moduleId: ID;
+  workspaceId: ID;
+  sectionId: ID;
   title: string;
   status: TopicStatus;
   understanding: Understanding;
@@ -84,16 +99,27 @@ export interface Topic {
   sample?: boolean;
 }
 
+/**
+ * A saved place. Every text field is optional. A checkpoint can belong to a workspace, a task or a topic,
+ * or to none of them (a quick personal checkpoint).
+ */
 export interface Checkpoint {
   id: ID;
-  courseId: ID;
-  topicId: ID;
+  workspaceId: ID | null;
+  topicId: ID | null;
+  taskId: ID | null;
   sessionId: ID | null;
+  /** Where I stopped. */
   position: string;
+  /** What I worked on. */
   covered: string;
-  understood: string;
-  confusing: string;
+  /** What I completed. */
+  completed: string;
+  /** What is still unresolved. */
+  unresolved: string;
+  /** What to do next. */
   nextAction: string;
+  /** Learning workspaces only. 'unrated' elsewhere. */
   understanding: Understanding;
   resourceUrl: string;
   sessionDate: ISODateTime;
@@ -110,11 +136,13 @@ export interface ConceptMark {
   level: ConceptLevel;
 }
 
-export interface StudySession {
+export interface FocusSession {
   id: ID;
-  courseId: ID;
-  topicId: ID;
-  task: string;
+  workspaceId: ID | null;
+  topicId: ID | null;
+  taskId: ID | null;
+  /** What the session was for, in the person's words. */
+  label: string;
   objective: string;
   startedAt: ISODateTime;
   endedAt: ISODateTime;
@@ -128,8 +156,8 @@ export interface StudySession {
 
 export interface CheckpointDraft {
   covered: string;
-  understood: string;
-  confusing: string;
+  completed: string;
+  unresolved: string;
   position: string;
   nextAction: string;
 }
@@ -137,9 +165,10 @@ export interface CheckpointDraft {
 /** The in-progress session. Persisted so a refresh or closed tab never loses work. */
 export interface ActiveSession {
   id: ID;
-  courseId: ID;
-  topicId: ID;
-  task: string;
+  workspaceId: ID | null;
+  topicId: ID | null;
+  taskId: ID | null;
+  label: string;
   objective: string;
   startedAt: ISODateTime;
   /** Set while paused. */
@@ -151,7 +180,7 @@ export interface ActiveSession {
   notes: string;
   concepts: ConceptMark[];
   scheduleEntryId: ID | null;
-  /** 'active' while studying, 'wrapping' once the checkpoint form is open. */
+  /** 'active' while focusing, 'wrapping' once the checkpoint form is open. */
   phase: 'active' | 'wrapping';
   endedAt: ISODateTime | null;
   draft: CheckpointDraft;
@@ -163,9 +192,12 @@ export interface Task {
   id: ID;
   title: string;
   description: string;
-  kind: 'study' | 'personal';
-  courseId: ID | null;
+  workspaceId: ID | null;
+  /** Optional section inside the workspace. */
+  sectionId: ID | null;
   topicId: ID | null;
+  /** Set to a day to make this one of that day's priorities. Up to three are suggested per day. */
+  priorityDate: LocalDate | null;
   importance: Importance;
   estimateMinutes: number;
   dueDate: LocalDate | null;
@@ -176,7 +208,7 @@ export interface Task {
   sample?: boolean;
 }
 
-export type ThoughtCategory = 'personal' | 'study' | 'idea';
+export type ThoughtCategory = 'personal' | 'work' | 'idea' | 'choice';
 export type ThoughtStatus = 'inbox' | 'scheduled' | 'done' | 'archived';
 export interface Thought {
   id: ID;
@@ -202,7 +234,7 @@ export interface ScheduleEntry {
   start: ClockTime;
   durationMinutes: number;
   title: string;
-  courseId: ID | null;
+  workspaceId: ID | null;
   topicId: ID | null;
   taskId: ID | null;
   importance: Importance;
@@ -218,7 +250,7 @@ export interface ScheduleEntry {
 export interface Deadline {
   id: ID;
   title: string;
-  courseId: ID | null;
+  workspaceId: ID | null;
   dueDate: LocalDate;
   importance: Importance;
   done: boolean;
@@ -237,23 +269,40 @@ export interface Reflection {
   sample?: boolean;
 }
 
+/**
+ * A finished 10-minute mind reset. Only counts are kept: what was released is deliberately never stored,
+ * and everything else lives on as ordinary tasks and thoughts.
+ */
+export interface MindReset {
+  id: ID;
+  createdAt: ISODateTime;
+  tasks: number;
+  focusTasks: number;
+  choices: number;
+  ideas: number;
+  released: number;
+}
+
 export interface Database {
   version: number;
   preferences: Preferences;
-  courses: Course[];
-  modules: Module[];
+  workspaces: Workspace[];
+  sections: Section[];
   topics: Topic[];
   checkpoints: Checkpoint[];
-  sessions: StudySession[];
+  sessions: FocusSession[];
   activeSession: ActiveSession | null;
   tasks: Task[];
   thoughts: Thought[];
   schedule: ScheduleEntry[];
   deadlines: Deadline[];
   reflections: Reflection[];
+  resets: MindReset[];
   meta: {
     createdAt: ISODateTime;
     sampleLoaded: boolean;
     lastOpenedAt: ISODateTime | null;
+    /** Set when this data was upgraded from an older schema, so the person is told once. */
+    migratedFrom?: number;
   };
 }

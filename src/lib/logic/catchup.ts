@@ -1,12 +1,12 @@
 // Catch-up mode: a transparent, deterministic re-planner.
 //
 // Rules, in order:
-//  1. Gather what is genuinely unfinished: missed sessions, and open study tasks that are due within the
+//  1. Gather what is genuinely unfinished: missed sessions, and open tasks that are due within the
 //     horizon (or overdue) and not already on the calendar.
 //  2. Rank by: overdue first → earliest due date → importance → how many topics it unlocks → original date.
 //     Prerequisites are then moved ahead of the topics that depend on them.
 //  3. Place items into FREE time inside the learner's availability only. Nothing is ever squeezed in by
-//     assuming extra study hours, and existing plans are never overwritten.
+//     assuming extra hours, and existing plans are never overwritten.
 //  4. Anything that does not fit is reported with the reason, plus concrete trade-offs to choose from.
 //  5. Nothing changes until the learner approves the plan.
 import type { AvailabilityWindow, Database, ID, Importance, LocalDate, ScheduleEntry } from '../types';
@@ -21,11 +21,11 @@ export interface BacklogItem {
   kind: 'entry' | 'task';
   sourceId: ID;
   title: string;
-  courseId: ID | null;
+  workspaceId: ID | null;
   topicId: ID | null;
   minutes: number;
   importance: Importance;
-  /** The date this needs to be done by, if any (task due date or the course's next deadline). */
+  /** The date this needs to be done by, if any (task due date or the workspace's next deadline). */
   dueDate: LocalDate | null;
   dueLabel: string | null;
   /** When it was originally planned (missed sessions) or created (tasks). */
@@ -70,7 +70,7 @@ export interface CatchUpPlan {
 
 export interface PlanOptions {
   horizonDays: number;
-  /** Optional cap on study minutes per day ("I only have 30 minutes a day right now"). */
+  /** Optional cap on minutes per day ("I only have 30 minutes a day right now"). */
   dailyLimit: number | null;
   /** Used only when no availability is configured. */
   fallbackStart: string;
@@ -89,10 +89,10 @@ export function collectBacklog(db: Database, horizonDays: number, now: Date = ne
     db.schedule.filter((e) => e.taskId && e.status === 'planned' && !isMissed(e, now)).map((e) => e.taskId as string),
   );
 
-  const nextDeadline = (courseId: ID | null) =>
-    courseId
+  const nextDeadline = (workspaceId: ID | null) =>
+    workspaceId
       ? db.deadlines
-          .filter((d) => !d.done && d.courseId === courseId && d.dueDate >= t)
+          .filter((d) => !d.done && d.workspaceId === workspaceId && d.dueDate >= t)
           .sort((a, b) => compareDates(a.dueDate, b.dueDate))[0] ?? null
       : null;
 
@@ -105,7 +105,7 @@ export function collectBacklog(db: Database, horizonDays: number, now: Date = ne
 
   for (const e of db.schedule) {
     if (!isMissed(e, now)) continue;
-    const dl = nextDeadline(e.courseId);
+    const dl = nextDeadline(e.workspaceId);
     const task = e.taskId ? db.tasks.find((tk) => tk.id === e.taskId) : undefined;
     if (task && task.status !== 'open') continue;
     const due = task?.dueDate ?? dl?.dueDate ?? null;
@@ -114,7 +114,7 @@ export function collectBacklog(db: Database, horizonDays: number, now: Date = ne
       kind: 'entry',
       sourceId: e.id,
       title: e.title,
-      courseId: e.courseId,
+      workspaceId: e.workspaceId,
       topicId: e.topicId,
       minutes: e.durationMinutes,
       importance: higher(e.importance, dl?.importance ?? 'low'),
@@ -129,7 +129,7 @@ export function collectBacklog(db: Database, horizonDays: number, now: Date = ne
 
   const missedTaskIds = new Set(items.map((i) => db.schedule.find((e) => e.id === i.sourceId)?.taskId).filter(Boolean));
   for (const task of db.tasks) {
-    if (task.status !== 'open' || task.kind !== 'study') continue;
+    if (task.status !== 'open') continue;
     if (futureTaskIds.has(task.id) || missedTaskIds.has(task.id)) continue;
     if (!task.dueDate || task.dueDate > horizonEnd) continue;
     items.push({
@@ -137,7 +137,7 @@ export function collectBacklog(db: Database, horizonDays: number, now: Date = ne
       kind: 'task',
       sourceId: task.id,
       title: task.title,
-      courseId: task.courseId,
+      workspaceId: task.workspaceId,
       topicId: task.topicId,
       minutes: task.estimateMinutes,
       importance: task.importance,
@@ -199,7 +199,7 @@ function explain(it: BacklogItem, t: LocalDate, all: BacklogItem[]): string[] {
     const d = diffDays(it.dueDate, t);
     const when = formatDay(it.dueDate);
     if (d < 0) r.push(`Overdue since ${when}`);
-    else r.push(`${it.dueLabel ?? 'Due'} · ${when}`);
+    else r.push(`${it.dueLabel ?? 'Due'} ${when}`);
   }
   if (it.importance === 'high') r.push('High importance');
   if (it.unlocks > 0) r.push(`Unlocks ${it.unlocks} topic${it.unlocks === 1 ? '' : 's'}`);
@@ -341,11 +341,11 @@ function whyNot(it: BacklogItem, latest: LocalDate | null, dates: LocalDate[], f
   const need = split ? Math.ceil(it.minutes / 2) : it.minutes;
   if (latest) {
     return largest === 0
-      ? `No free study time left before ${formatDay(latest)}.`
+      ? `No free time left before ${formatDay(latest)}.`
       : `Needs ${formatMinutes(need)}; the most free in one block before ${formatDay(latest)} is ${formatMinutes(largest)}.`;
   }
   return largest === 0
-    ? `No free study time left in the next ${dates.length} days.`
+    ? `No free time left in the next ${dates.length} days.`
     : `Needs ${formatMinutes(need)}; the longest free block in the next ${dates.length} days is ${formatMinutes(largest)}.${split ? '' : ' Splitting it may help.'}`;
 }
 
@@ -395,11 +395,11 @@ export function applyPlan(db: Database, backlog: BacklogItem[], decisions: Recor
     }
     if (decision === 'defer') {
       if (original) original.status = 'deferred';
-      summary.push(`Deferred “${it.title}” — it stays in your backlog`);
+      summary.push(`Deferred “${it.title}”. It stays in your backlog`);
       continue;
     }
     if (unplacedKeys.has(it.key)) {
-      summary.push(`Left “${it.title}” unchanged — it did not fit`);
+      summary.push(`Left “${it.title}” unchanged because it did not fit`);
       continue;
     }
     const parts = plan.placements.filter((p) => p.key === it.key);
@@ -409,7 +409,7 @@ export function applyPlan(db: Database, backlog: BacklogItem[], decisions: Recor
       start: p.start,
       durationMinutes: p.minutes,
       title: p.title,
-      courseId: it.courseId,
+      workspaceId: it.workspaceId,
       topicId: it.topicId,
       taskId: task?.id ?? null,
       importance: it.importance,
