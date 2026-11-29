@@ -14,7 +14,7 @@ const schema = z.object({
   dueDate: z.string(),
 });
 
-export const CATEGORY_LABEL: Record<ThoughtCategory, string> = { personal: 'Personal task', work: 'Work task', idea: 'Future idea', choice: 'Open choice' };
+export const CATEGORY_LABEL: Record<ThoughtCategory, string> = { personal: 'Personal task', work: 'Work or project task', idea: 'Future idea', choice: 'Open choice' };
 
 /** Park a thought in a few seconds without losing your place. */
 export function QuickCapture({ open, onClose }: { open: boolean; onClose: () => void }) {

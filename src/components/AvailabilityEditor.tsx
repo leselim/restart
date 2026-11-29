@@ -55,7 +55,7 @@ export function AvailabilityEditor({ value, onChange, weekStartsOn = 1 }: { valu
             }),
         )}
       </ul>
-      <p className="xs muted">{value.length ? `${formatMinutes(total)} a week. Plans and catch-up never schedule outside these times.` : 'Pick the days you usually study. You can change this any time.'}</p>
+      <p className="xs muted">{value.length ? `${formatMinutes(total)} a week. Plans and catch-up never schedule outside these times.` : 'Pick the days and times you can usually focus. You can change this any time.'}</p>
     </div>
   );
 }

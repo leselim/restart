@@ -172,10 +172,10 @@ test('import rejects files that are not RESTART exports', () => {
   assert.equal(repo.importJson('{"hello":1}').ok, false);
   const exported = repo.exportJson(sampleDatabase(NOW));
   const r = repo.importJson(exported);
-  assert.ok(r.ok && r.db.workspaces.length === 5);
+  assert.ok(r.ok && r.db.workspaces.length === 7);
 });
 
-test('sample data is flagged and removable without touching the learner’s own data', () => {
+test('sample data is flagged and removable without touching the person’s own data', () => {
   const sample = sampleDatabase(NOW);
   const mine = withWorkspace(sample, 'My own workspace', ['Mine']);
   const cleaned = withoutSample(mine.db);
@@ -187,12 +187,14 @@ test('sample data is flagged and removable without touching the learner’s own 
 
 // ---------- Next action ----------
 
-test('next action: open session first, then today’s plan, then the latest checkpoint', () => {
+test('next action: an open session comes first, and every suggestion explains itself', () => {
   const { db } = started();
   assert.equal(nextAction(db, NOW).kind, 'resume_session');
   const sample = sampleDatabase(NOW);
   const k = nextAction(sample, NOW).kind;
-  assert.ok(k === 'start_planned' || k === 'continue_checkpoint', k);
+  assert.ok(['start_planned', 'continue_checkpoint', 'start_priority', 'start_task'].includes(k), k);
+  const a = nextAction(sample, NOW);
+  assert.ok(a.because.length >= 1 && a.reason.length > 0, 'a reason is always given');
   const empty = baseDb();
   assert.equal(nextAction(empty, NOW).kind, 'add_material');
 });

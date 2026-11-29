@@ -270,9 +270,9 @@
 }
 .dark-stack::after { left: 26px; right: 26px; bottom: 0; background: #eceef1; z-index: -2; }
 .dark-stack { isolation: isolate; }
-.serif-pill {
+.emphasis-pill {
   display: inline-flex; align-items: center; justify-content: center;
-  font-family: var(--font-serif); font-style: italic; font-weight: 400;
+  font: inherit; font-style: normal;
   border: 1.5px solid currentColor; border-radius: var(--r-pill);
   padding: 0 0.42em 0.02em; line-height: 1.12; margin: 0 0.08em; transform: rotate(-4deg);
   letter-spacing: 0;
@@ -445,3 +445,23 @@ kbd {
 }
 .menu-row:hover { background: var(--surface-2); border-color: var(--line-2); }
 .menu-row:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Sample data notice */
+.sample-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 24px; background: var(--butter); color: var(--butter-ink); font-size: var(--fs-sm); border-bottom: 1px solid var(--line); }
+.sample-banner p { margin: 0; }
+@media (max-width: 760px) { .sample-banner { padding: 10px 16px; } }
+
+/* Sorting the inbox */
+.sort__title { font-size: var(--fs-h3, 20px); font-weight: 600; letter-spacing: -0.01em; }
+.sort__why { padding: 10px 14px; border-radius: var(--r-md); background: var(--sky); color: var(--accent-ink); font-size: var(--fs-sm); }
+.sort__options { display: grid; gap: 8px; }
+.sort__option { display: flex; align-items: flex-start; gap: 12px; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: var(--r-md); cursor: pointer; background: var(--canvas); transition: border-color var(--t-fast), background var(--t-fast); }
+.sort__option:hover { border-color: #c9ccd3; }
+.sort__option[data-selected='true'] { border-color: var(--ink); background: var(--surface-2); }
+.sort__option svg { margin-top: 2px; flex-shrink: 0; }
+.sort__option input { position: absolute; opacity: 0; pointer-events: none; }
+.sort__option:focus-within { box-shadow: 0 0 0 3px rgba(47, 111, 208, 0.18); }
+.sort__hint { display: block; }
+.sort__foot { flex-wrap: wrap; align-items: center; }
+.list-plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.list-plain li { display: flex; align-items: center; gap: 8px; }

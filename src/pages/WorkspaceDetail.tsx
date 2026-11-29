@@ -114,7 +114,7 @@ export function WorkspaceDetail({ workspaceId }: { workspaceId: string }) {
     const tn = tasks.filter((t) => t.sectionId === m.id).length;
     const other = sections.find((x) => x.id !== m.id);
     if (n && !other) {
-      toast.show('A learning workspace needs at least one section for its topics. Rename it instead.', { tone: 'error' });
+      toast.show('A workspace with topics needs at least one section. Rename it instead.', { tone: 'error' });
       return;
     }
     const parts = [n ? `its ${n} topic${n === 1 ? '' : 's'} move to “${other?.title}”` : '', tn ? `its ${tn} task${tn === 1 ? '' : 's'} stay in the workspace without a section` : ''].filter(Boolean);
@@ -221,6 +221,7 @@ export function WorkspaceDetail({ workspaceId }: { workspaceId: string }) {
       lead={workspace.goal || workspace.description || undefined}
       actions={
         <>
+          {workspace.sample && <span className="badge badge--outline">Sample</span>}
           {workspace.archived && <span className="badge badge--outline"><IconArchive aria-hidden="true" /> Archived</span>}
           <Menu
             label="Workspace options"
@@ -512,7 +513,7 @@ export function WorkspaceDetail({ workspaceId }: { workspaceId: string }) {
         label="Section name"
         initial={sectionDialog?.section?.title ?? ''}
         submitLabel={sectionDialog?.section ? 'Rename' : 'Add section'}
-        placeholder={learning ? 'e.g. Week 3: Networking' : 'e.g. Design'}
+        placeholder={learning ? 'e.g. Foundations' : 'e.g. Prepare'}
         onSubmit={(v) => {
           if (sectionDialog?.section) store.update((d) => renameSection(d, sectionDialog.section!.id, v));
           else store.update((d) => addSection(d, workspace.id, v).db);

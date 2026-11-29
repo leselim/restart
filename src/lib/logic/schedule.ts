@@ -1,5 +1,5 @@
 // Deterministic scheduling rules: availability, free time, conflicts and missed sessions.
-import type { AvailabilityWindow, Database, ID, LocalDate, ScheduleEntry, Topic } from '../types';
+import type { AvailabilityWindow, Database, ID, Importance, LocalDate, ScheduleEntry, Task, Topic } from '../types';
 import { addDays, at, clockToMinutes, compareDates, minutesToClock, today, weekday } from '../dates';
 import { uid } from '../id';
 
@@ -151,11 +151,11 @@ export function prerequisitesMet(topic: Topic, topics: Topic[]): boolean {
 }
 
 /**
- * The order in which topics should be studied next, per transparent rules:
+ * The order in which topics should be worked on next, per transparent rules:
  * in progress → needs review → not started (prerequisites met) → not started (blocked). Within a group,
  * keep the workspace's own order.
  */
-export function studyQueue(db: Pick<Database, 'topics' | 'workspaces' | 'sections'>, workspaceId?: ID): Topic[] {
+export function topicQueue(db: Pick<Database, 'topics' | 'workspaces' | 'sections'>, workspaceId?: ID): Topic[] {
   const activeWorkspaces = new Set(db.workspaces.filter((c) => !c.archived).map((c) => c.id));
   const sectionOrder = new Map(db.sections.map((m) => [m.id, m.order]));
   const workspaceOrder = new Map(db.workspaces.map((c) => [c.id, c.order]));
@@ -180,31 +180,68 @@ export function studyQueue(db: Pick<Database, 'topics' | 'workspaces' | 'section
 
 export interface ProposedEntry extends Candidate {
   title: string;
-  workspaceId: ID;
-  topicId: ID;
+  workspaceId: ID | null;
+  topicId: ID | null;
+  taskId: ID | null;
+  importance: Importance;
+}
+
+const IMPORTANCE_RANK: Record<Importance, number> = { high: 0, medium: 1, low: 2 };
+
+/** Open tasks worth planning: today's priorities first, then tasks with a due date, soonest first. Undated backlog is left alone. */
+export function plannableTasks(db: Database, now: Date = new Date()): Task[] {
+  const activeWorkspaces = new Set(db.workspaces.filter((w) => !w.archived).map((w) => w.id));
+  const alreadyPlanned = new Set(db.schedule.filter((e) => e.status === 'planned' && e.taskId).map((e) => e.taskId));
+  const day = today(now);
+  const isPriority = (t: Task) => !!t.priorityDate && t.priorityDate >= day;
+  return db.tasks
+    .filter((t) => t.status === 'open' && (!t.workspaceId || activeWorkspaces.has(t.workspaceId)) && !alreadyPlanned.has(t.id) && (isPriority(t) || t.dueDate))
+    .sort(
+      (a, b) =>
+        Number(isPriority(b)) - Number(isPriority(a)) ||
+        (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31') ||
+        IMPORTANCE_RANK[a.importance] - IMPORTANCE_RANK[b.importance] ||
+        a.createdAt.localeCompare(b.createdAt),
+    );
 }
 
 /**
  * Propose sessions for every free availability window in the given dates, without touching anything
- * already planned. Topics are drawn from the study queue in order; each topic gets one session
- * before any topic gets a second.
+ * already planned. The order is: today's priorities, then tasks with a due date (soonest first), then topics
+ * (in progress, then to review, then the next ones whose prerequisites are done). Every item gets one session
+ * before any gets a second. A task gets only as many sessions as its estimate needs; topics keep cycling.
  */
 export function proposeWeek(db: Database, dates: LocalDate[], now: Date = new Date()): ProposedEntry[] {
-  const queue = studyQueue(db).filter((t) => t.status !== 'not_started' || prerequisitesMet(t, db.topics));
-  if (!queue.length) return [];
+  const len = db.preferences.sessionMinutes;
+  type Item = { title: string; workspaceId: ID | null; topicId: ID | null; taskId: ID | null; importance: Importance; estimate: number; left: number };
+  const items: Item[] = [
+    ...plannableTasks(db, now).map((t): Item => ({ title: t.title, workspaceId: t.workspaceId, topicId: t.topicId, taskId: t.id, importance: t.importance, estimate: t.estimateMinutes, left: Math.max(1, Math.ceil(t.estimateMinutes / len)) })),
+    ...topicQueue(db)
+      .filter((t) => t.status !== 'not_started' || prerequisitesMet(t, db.topics))
+      .map((t): Item => ({ title: t.title, workspaceId: t.workspaceId, topicId: t.id, taskId: null, importance: 'medium', estimate: len, left: Infinity })),
+  ];
+  if (!items.length) return [];
   const proposals: ProposedEntry[] = [];
   const working: ScheduleEntry[] = [...db.schedule];
-  const len = db.preferences.sessionMinutes;
   let qi = 0;
+  const next = (): Item | null => {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[qi % items.length];
+      qi++;
+      if (it.left > 0) return it;
+    }
+    return null;
+  };
   for (const date of dates) {
     if (date < today(now)) continue;
     for (const slot of freeSlotsForDate(date, db.preferences.availability, working, now)) {
       let cursor = slot.start;
       while (slot.end - cursor >= Math.min(len, 30)) {
-        const minutes = Math.min(len, slot.end - cursor);
-        const topic = queue[qi % queue.length];
-        qi++;
-        const p: ProposedEntry = { date, start: minutesToClock(cursor), durationMinutes: minutes, title: topic.title, workspaceId: topic.workspaceId, topicId: topic.id };
+        const item = next();
+        if (!item) return proposals;
+        const minutes = Math.min(len, slot.end - cursor, item.taskId ? Math.max(15, item.estimate) : len);
+        item.left--;
+        const p: ProposedEntry = { date, start: minutesToClock(cursor), durationMinutes: minutes, title: item.title, workspaceId: item.workspaceId, topicId: item.topicId, taskId: item.taskId, importance: item.importance };
         proposals.push(p);
         working.push(toEntry(p, 'auto', now));
         cursor += minutes + 10; // a short break between back-to-back sessions
@@ -214,7 +251,7 @@ export function proposeWeek(db: Database, dates: LocalDate[], now: Date = new Da
   return proposals;
 }
 
-export function toEntry(p: ProposedEntry | (Candidate & { title: string; workspaceId: ID | null; topicId: ID | null }), origin: ScheduleEntry['origin'], now: Date = new Date(), extra: Partial<ScheduleEntry> = {}): ScheduleEntry {
+export function toEntry(p: ProposedEntry | (Candidate & { title: string; workspaceId: ID | null; topicId: ID | null; taskId?: ID | null; importance?: Importance }), origin: ScheduleEntry['origin'], now: Date = new Date(), extra: Partial<ScheduleEntry> = {}): ScheduleEntry {
   return {
     id: uid('sch'),
     date: p.date,
@@ -223,8 +260,8 @@ export function toEntry(p: ProposedEntry | (Candidate & { title: string; workspa
     title: p.title,
     workspaceId: p.workspaceId,
     topicId: p.topicId,
-    taskId: null,
-    importance: 'medium',
+    taskId: p.taskId ?? null,
+    importance: p.importance ?? 'medium',
     status: 'planned',
     sessionId: null,
     origin,

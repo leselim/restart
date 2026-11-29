@@ -26,7 +26,7 @@ export function resumeSession(s: ActiveSession, now: Date = new Date()): ActiveS
   return { ...s, pausedAt: null, pausedMs: s.pausedMs + pausedFor, updatedAt: now.toISOString() };
 }
 
-/** Freeze the clock when the learner moves on to the checkpoint form. */
+/** Freeze the clock when the person moves on to the checkpoint form. */
 export function endSession(s: ActiveSession, now: Date = new Date()): ActiveSession {
   const resumed = resumeSession(s, now);
   return { ...resumed, endedAt: resumed.endedAt ?? now.toISOString(), phase: 'wrapping', updatedAt: now.toISOString() };
@@ -43,7 +43,7 @@ export function touch(s: ActiveSession, now: Date = new Date()): ActiveSession {
   return { ...s, updatedAt: now.toISOString() };
 }
 
-/** A session left running with no activity for a long time — probably the learner walked away. */
+/** A session left running with no activity for a long time, probably the person walked away. */
 export function isUnattended(s: ActiveSession, now: Date = new Date()): boolean {
   if (s.pausedAt || s.endedAt) return false;
   return now.getTime() - Date.parse(s.updatedAt) > UNATTENDED_AFTER_MS;

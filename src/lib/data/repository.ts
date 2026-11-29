@@ -1,4 +1,4 @@
-// Persistence boundary. UI code never touches localStorage directly — it goes through a Repository.
+// Persistence boundary. UI code never touches localStorage directly, it goes through a Repository.
 // Swapping in a remote backend later means writing another Repository with the same shape.
 import type { Database } from '../types';
 import { emptyDatabase, parseDatabase, SCHEMA_VERSION } from './schema';

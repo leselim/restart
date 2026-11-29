@@ -16,6 +16,7 @@ import type {
   FocusSession,
   Task,
   Thought,
+  ThoughtOutcome,
   Topic,
   TopicStatus,
   Understanding,
@@ -294,7 +295,7 @@ export interface FinishResult {
 
 /**
  * Close the active session: log it, write the checkpoint, update the topic's resume position and status,
- * and tick off the schedule entry it came from. Idempotent on the session id — saving twice never
+ * and tick off the schedule entry it came from. Idempotent on the session id, saving twice never
  * creates duplicate records.
  */
 export function finishSession(db: Database, input: FinishInput, now = new Date()): FinishResult | null {
@@ -394,7 +395,7 @@ function firstLine(text: string): string {
   return line.length > 70 ? line.slice(0, 67).trimEnd() + '…' : line;
 }
 
-/** Status the checkpoint form suggests — never "completed" when something is still unclear. */
+/** Status the checkpoint form suggests, never "completed" when something is still unclear. */
 export function suggestedStatus(topic: Topic | undefined, input: { unresolved: string; understanding: Understanding }, concepts: ConceptMark[]): TopicStatus {
   const unclear = input.unresolved.trim().length > 0 || concepts.some((c) => c.level === 'needs_work') || input.understanding === 'shaky';
   if (unclear) return 'needs_review';
@@ -479,12 +480,19 @@ export function addThought(db: Database, input: ThoughtInput, now = new Date()):
     createdAt: stamp(now),
     capturedInSessionId: db.activeSession?.id ?? null,
     taskId: null,
+    workspaceId: null,
+    reviewOn: null,
+    decideBy: null,
+    outcome: null,
+    decision: '',
+    resolvedAt: null,
+    updatedAt: stamp(now),
   };
   return { db: { ...db, thoughts: [thought, ...db.thoughts] }, thought };
 }
 
-export function updateThought(db: Database, id: ID, patch: Partial<Omit<Thought, 'id' | 'createdAt'>>): Database {
-  return { ...db, thoughts: db.thoughts.map((t) => (t.id === id ? { ...t, ...patch } : t)) };
+export function updateThought(db: Database, id: ID, patch: Partial<Omit<Thought, 'id' | 'createdAt'>>, now = new Date()): Database {
+  return { ...db, thoughts: db.thoughts.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: stamp(now) } : t)) };
 }
 
 export function deleteThought(db: Database, id: ID): Database {
@@ -561,7 +569,7 @@ export function deleteTask(db: Database, id: ID): Database {
 }
 
 /** Turn a parked thought into a real task (and optionally a calendar slot). */
-export function convertThought(db: Database, thoughtId: ID, input: TaskInput, slot: Omit<ScheduleEntry, 'id' | 'createdAt' | 'taskId'> | null, now = new Date()): { db: Database; task: Task; entry: ScheduleEntry | null } {
+export function convertThought(db: Database, thoughtId: ID, input: TaskInput, slot: Omit<ScheduleEntry, 'id' | 'createdAt' | 'taskId'> | null, now = new Date(), outcome: ThoughtOutcome = 'task'): { db: Database; task: Task; entry: ScheduleEntry | null } {
   const { db: withTask, task } = addTask(db, input, now, thoughtId);
   let entry: ScheduleEntry | null = null;
   let schedule = withTask.schedule;
@@ -570,10 +578,95 @@ export function convertThought(db: Database, thoughtId: ID, input: TaskInput, sl
     schedule = [...schedule, entry];
   }
   return {
-    db: { ...withTask, schedule, thoughts: withTask.thoughts.map((t) => (t.id === thoughtId ? { ...t, status: 'scheduled', taskId: task.id } : t)) },
+    db: { ...withTask, schedule, thoughts: withTask.thoughts.map((t) => (t.id === thoughtId ? { ...t, status: 'scheduled', taskId: task.id, outcome, reviewOn: null, resolvedAt: stamp(now), updatedAt: stamp(now) } : t)) },
     task,
     entry,
   };
+}
+
+// ---------- Sorting the inbox ----------
+
+type Slot = Omit<ScheduleEntry, 'id' | 'createdAt' | 'taskId'>;
+
+/** The ways a parked thought can leave the inbox. Every one of them is a real outcome. */
+export type SortAction =
+  | { kind: 'task'; task: TaskInput; slot?: Slot | null }
+  | { kind: 'explore'; step: string; dueDate: string | null; slot?: Slot | null }
+  | { kind: 'decide'; decision: string; followUp?: { title: string; dueDate: string | null } | null }
+  | { kind: 'decideBy'; date: string }
+  | { kind: 'later'; date: string }
+  | { kind: 'link'; workspaceId: ID | null }
+  | { kind: 'archive' }
+  | { kind: 'release' };
+
+export interface SortResult {
+  db: Database;
+  /** Reverses exactly this sort: removes what it created and restores the thought. */
+  undo: (db: Database) => Database;
+  taskId: ID | null;
+}
+
+/**
+ * Resolve one parked thought. Nothing is ever lost silently: 'release' removes the thought on purpose and
+ * the result carries an undo. Created tasks and calendar blocks only exist because the person chose them.
+ */
+export function sortThought(db: Database, thoughtId: ID, action: SortAction, now = new Date()): SortResult {
+  const original = db.thoughts.find((t) => t.id === thoughtId);
+  if (!original) return { db, undo: (d) => d, taskId: null };
+  const index = db.thoughts.findIndex((t) => t.id === thoughtId);
+  const restore = (d: Database, extra: { taskId?: ID; entryId?: ID } = {}): Database => {
+    const without = d.thoughts.filter((t) => t.id !== thoughtId);
+    const thoughts = [...without.slice(0, index), original, ...without.slice(index)];
+    return {
+      ...d,
+      thoughts,
+      tasks: extra.taskId ? d.tasks.filter((t) => t.id !== extra.taskId) : d.tasks,
+      schedule: extra.entryId ? d.schedule.filter((e) => e.id !== extra.entryId) : d.schedule,
+    };
+  };
+  const finish = (patch: Partial<Thought>): Database => updateThought(db, thoughtId, patch, now);
+
+  switch (action.kind) {
+    case 'task': {
+      const r = convertThought(db, thoughtId, { ...action.task, workspaceId: action.task.workspaceId ?? original.workspaceId }, action.slot ?? null, now, 'task');
+      return { db: r.db, taskId: r.task.id, undo: (d) => restore(d, { taskId: r.task.id, entryId: r.entry?.id }) };
+    }
+    case 'explore': {
+      const title = action.step.trim() || `Begin: ${original.title}`;
+      const slot = action.slot ? { ...action.slot, title } : null;
+      const r = convertThought(
+        db,
+        thoughtId,
+        { title, description: `First step toward: ${original.title}`, workspaceId: original.workspaceId, topicId: null, importance: 'medium', estimateMinutes: action.slot?.durationMinutes ?? 30, dueDate: action.dueDate },
+        slot,
+        now,
+        'explore',
+      );
+      return { db: r.db, taskId: r.task.id, undo: (d) => restore(d, { taskId: r.task.id, entryId: r.entry?.id }) };
+    }
+    case 'decide': {
+      const decision = action.decision.trim().slice(0, 400);
+      let next = updateThought(db, thoughtId, { status: 'done', outcome: 'decided', decision, decideBy: null, reviewOn: null, resolvedAt: stamp(now) }, now);
+      let taskId: ID | null = null;
+      const f = action.followUp;
+      if (f && f.title.trim()) {
+        const r = addTask(next, { title: f.title.trim().slice(0, 160), description: `Follow up on: ${original.title}`, workspaceId: original.workspaceId, topicId: null, importance: 'medium', estimateMinutes: 30, dueDate: f.dueDate }, now, thoughtId);
+        next = r.db;
+        taskId = r.task.id;
+      }
+      return { db: next, taskId, undo: (d) => restore(d, taskId ? { taskId } : {}) };
+    }
+    case 'decideBy':
+      return { db: finish({ decideBy: action.date, reviewOn: action.date }), taskId: null, undo: (d) => restore(d) };
+    case 'later':
+      return { db: finish({ reviewOn: action.date }), taskId: null, undo: (d) => restore(d) };
+    case 'link':
+      return { db: finish({ workspaceId: action.workspaceId }), taskId: null, undo: (d) => restore(d) };
+    case 'archive':
+      return { db: finish({ status: 'archived', outcome: 'archived', reviewOn: null, resolvedAt: stamp(now) }), taskId: null, undo: (d) => restore(d) };
+    case 'release':
+      return { db: deleteThought(db, thoughtId), taskId: null, undo: (d) => restore(d) };
+  }
 }
 
 // ---------- Schedule ----------
@@ -642,9 +735,18 @@ export interface MindResetInput {
   releasedCount: number;
 }
 
+/** What a reset produced, so the result page can show real records and offer real next steps. */
+export interface ResetCreated {
+  focusTasks: Task[];
+  otherTasks: Task[];
+  choices: Array<{ thoughtId: ID; title: string; step: Task | null }>;
+  ideas: Array<{ thoughtId: ID; title: string; step: Task | null; date: string | null; start: string | null }>;
+}
+
 export interface MindResetResult {
   db: Database;
   reset: MindReset;
+  created: ResetCreated;
 }
 
 const personalTask = (title: string, over: Partial<TaskInput> = {}): TaskInput => ({
@@ -668,6 +770,7 @@ export function completeMindReset(db: Database, input: MindResetInput, now = new
   const todayStr = toLocalDate(now);
   const clean = (t: string) => t.trim().slice(0, 160);
 
+  const created: ResetCreated = { focusTasks: [], otherTasks: [], choices: [], ideas: [] };
   let focusTasks = 0;
   let tasks = 0;
   for (const t of input.tasks) {
@@ -675,7 +778,9 @@ export function completeMindReset(db: Database, input: MindResetInput, now = new
     if (!title) continue;
     tasks++;
     if (t.today) focusTasks++;
-    next = addTask(next, personalTask(title, t.today ? { importance: 'high', dueDate: todayStr, priorityDate: todayStr } : {}), now).db;
+    const r = addTask(next, personalTask(title, t.today ? { importance: 'high', dueDate: todayStr, priorityDate: todayStr } : {}), now);
+    next = r.db;
+    (t.today ? created.focusTasks : created.otherTasks).push(r.task);
   }
 
   let choices = 0;
@@ -686,9 +791,13 @@ export function completeMindReset(db: Database, input: MindResetInput, now = new
     const added = addThought(next, { title, description: '', category: 'choice', dueDate: null }, now);
     next = added.db;
     const step = c.settle ? clean(c.settle.step) : '';
+    let stepTask: Task | null = null;
     if (c.settle && step) {
-      next = convertThought(next, added.thought.id, personalTask(step, { description: `First step toward: ${title}`, importance: 'high', dueDate: c.settle.dueDate }), null, now).db;
+      const r = convertThought(next, added.thought.id, personalTask(step, { description: `First step toward: ${title}`, importance: 'high', dueDate: c.settle.dueDate }), null, now);
+      next = r.db;
+      stepTask = r.task;
     }
+    created.choices.push({ thoughtId: added.thought.id, title, step: stepTask });
   }
 
   let ideas = 0;
@@ -698,19 +807,24 @@ export function completeMindReset(db: Database, input: MindResetInput, now = new
     ideas++;
     const added = addThought(next, { title, description: '', category: 'idea', dueDate: null }, now);
     next = added.db;
+    let ideaTask: Task | null = null;
     if (i.begin) {
       const { date, start, durationMinutes } = i.begin;
-      next = convertThought(
+      const r = convertThought(
         next,
         added.thought.id,
         personalTask(`Begin: ${title}`, { estimateMinutes: durationMinutes, dueDate: date }),
         { date, start, durationMinutes, title: `Begin: ${title}`, workspaceId: null, topicId: null, importance: 'medium', status: 'planned', sessionId: null, origin: 'manual', replacedById: null },
         now,
-      ).db;
+        'explore',
+      );
+      next = r.db;
+      ideaTask = r.task;
     }
+    created.ideas.push({ thoughtId: added.thought.id, title, step: ideaTask, date: i.begin?.date ?? null, start: i.begin?.start ?? null });
   }
 
   const reset: MindReset = { id: uid('mr'), createdAt: stamp(now), tasks, focusTasks, choices, ideas, released: Math.max(0, Math.floor(input.releasedCount)) };
   next = { ...next, resets: [reset, ...next.resets] };
-  return { db: next, reset };
+  return { db: next, reset, created };
 }

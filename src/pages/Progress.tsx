@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { useDb, useStore } from '../lib/store';
 import { Link } from '../lib/router';
 import { Page } from '../components/Shell';
-import { Button, WorkspaceTile, EmptyState, Field, IconButton, StatusBadge, cx, useToast } from '../components/ui';
+import { Button, WorkspaceTile, EmptyState, Field, IconButton, Progress as ProgressBar, StatusBadge, cx, useToast } from '../components/ui';
 import { IconChevronLeft, IconChevronRight, IconInfo, IconQuestion } from '../components/icons';
-import { workspaceProgress, outstandingQuestions, sessionLink, weekSummary } from '../lib/logic/insights';
+import { workspaceProgress, workspaceSummary, outstandingQuestions, sessionLink, weekSummary, weeklyOutcomes } from '../lib/logic/insights';
 import { addDays, formatDay, formatMinutes, parseLocalDate, startOfWeek, today } from '../lib/dates';
 import { saveReflection } from '../lib/data/mutations';
 
@@ -13,13 +13,15 @@ export function Progress() {
   const thisWeek = startOfWeek(today(), db.preferences.weekStartsOn);
   const [week, setWeek] = useState(thisWeek);
   const s = weekSummary(db, week);
+  const o = weeklyOutcomes(db, week);
   const workspaces = db.workspaces.filter((c) => !c.archived);
   const review = db.topics.filter((t) => t.status === 'needs_review' && !db.workspaces.find((c) => c.id === t.workspaceId)?.archived);
+  const learning = workspaces.filter((c) => c.kind === 'learning');
   const questions = outstandingQuestions(db);
   const maxDay = Math.max(60, ...s.days.map((d) => Math.max(d.minutes, d.plannedMinutes)));
 
   return (
-    <Page title="Progress" lead="What you put in, and what has actually landed. They are tracked separately on purpose.">
+    <Page title="Progress" lead="What actually moved forward, and what is still waiting on you.">
       <div className="planner-bar">
         <div className="row gap-2">
           <IconButton label="Previous week" onClick={() => setWeek((w) => addDays(w, -7))}><IconChevronLeft aria-hidden="true" /></IconButton>
@@ -29,27 +31,48 @@ export function Progress() {
         </div>
       </div>
 
-      <section aria-labelledby="pg-act" className="section">
+      <section aria-labelledby="pg-out" className="section">
         <div className="section__head">
-          <h2 id="pg-act">Activity</h2>
-          <span className="xs muted">Effort, not mastery</span>
+          <h2 id="pg-out">What moved forward</h2>
+          <span className="xs muted">Outcomes, not hours</span>
         </div>
         <div className="stat-row">
-          <div className="card card--tint tint-sky stat"><span className="stat__value">{formatMinutes(s.minutes)}</span><span className="stat__label">studied in {s.sessions} session{s.sessions === 1 ? '' : 's'}</span></div>
-          <div className="card card--tint tint-mint stat"><span className="stat__value num">{s.plannedCompleted}/{s.planned}</span><span className="stat__label">planned sessions completed</span></div>
-          <div className="card card--tint tint-butter stat"><span className="stat__value num">{s.checkpoints}</span><span className="stat__label">checkpoints saved</span></div>
-          <div className="card card--tint tint-lavender stat"><span className="stat__value num">{s.topicsCompleted}</span><span className="stat__label">topics marked complete</span></div>
+          <div className="card card--tint tint-mint stat"><span className="stat__value num">{o.commitmentsCompleted}</span><span className="stat__label">commitments completed</span></div>
+          <div className="card card--tint tint-lavender stat"><span className="stat__value num">{o.decisionsResolved}</span><span className="stat__label">decisions made</span></div>
+          <div className="card card--tint tint-sky stat"><span className="stat__value num">{o.workResumed}</span><span className="stat__label">interrupted pieces of work picked up again</span></div>
+          <div className="card card--tint tint-butter stat"><span className="stat__value num">{o.ideasExplored}</span><span className="stat__label">ideas explored</span></div>
         </div>
+        <p className="small muted mt-3">
+          {o.thoughtsSorted} thought{o.thoughtsSorted === 1 ? '' : 's'} sorted into an outcome
+          {o.plansRecovered > 0 ? `, and ${o.plansRecovered} plan${o.plansRecovered === 1 ? '' : 's'} recovered after a slip` : ''}.
+          A commitment is a task with a date, or one you chose as a priority.
+        </p>
+        {week === thisWeek && (o.waiting.toSort > 0 || o.waiting.decisionsOpen > 0) && (
+          <p className="small mt-2">
+            Waiting on you: {o.waiting.toSort} thought{o.waiting.toSort === 1 ? '' : 's'} to sort
+            {o.waiting.toSort > 0 && o.waiting.oldestDays >= 3 ? `, the oldest ${o.waiting.oldestDays} days` : ''}
+            {o.waiting.decisionsOpen > 0 ? `, ${o.waiting.decisionsOpen} open decision${o.waiting.decisionsOpen === 1 ? '' : 's'}` : ''}.{' '}
+            <Link to="/thoughts?sort=1" className="link-btn">Sort now</Link>
+          </p>
+        )}
+      </section>
 
-        <div className="card mt-4">
+      <section aria-labelledby="pg-act" className="section">
+        <div className="section__head">
+          <h2 id="pg-act">Time and effort</h2>
+          <span className="xs muted">Context, not a score</span>
+        </div>
+        <p className="small">{formatMinutes(s.minutes)} focused across {s.sessions} session{s.sessions === 1 ? '' : 's'}. {s.plannedCompleted} of {s.planned} planned sessions completed.</p>
+
+        <div className="card mt-3">
           <div className="row between wrap gap-2">
-            <h3>Planned vs studied, by day</h3>
+            <h3>Planned vs focused, by day</h3>
             <div className="legend xs">
               <span><i className="legend__swatch legend__swatch--plan" /> Planned</span>
-              <span><i className="legend__swatch legend__swatch--done" /> Studied</span>
+              <span><i className="legend__swatch legend__swatch--done" /> Focused</span>
             </div>
           </div>
-          <div className="bars mt-4" role="img" aria-label={`Minutes planned and studied each day: ${s.days.map((d) => `${parseLocalDate(d.date).toLocaleDateString('en-GB', { weekday: 'long' })} ${d.plannedMinutes} planned, ${d.minutes} studied`).join('; ')}`}>
+          <div className="bars mt-4" role="img" aria-label={`Minutes planned and focused each day: ${s.days.map((d) => `${parseLocalDate(d.date).toLocaleDateString('en-GB', { weekday: 'long' })} ${d.plannedMinutes} planned, ${d.minutes} focused`).join('; ')}`}>
             {s.days.map((d) => (
               <div key={d.date} className={cx('bars__col', d.date === today() && 'is-today')}>
                 <div className="bars__track">
@@ -67,18 +90,38 @@ export function Progress() {
 
       <section aria-labelledby="pg-und" className="section">
         <div className="section__head">
-          <h2 id="pg-und">Understanding</h2>
-          <span className="xs muted">Your own ratings, per topic</span>
+          <h2 id="pg-und">Workspaces</h2>
+          <span className="xs muted">Where each one stands</span>
         </div>
-        <div className="notice mt-1" style={{ marginBottom: 16 }}>
-          <IconInfo aria-hidden="true" />
-          <div className="notice__body">A finished session doesn’t mean a concept is completed. These ratings come only from what you record in checkpoints and topic pages.</div>
-        </div>
+        {learning.length > 0 && (
+          <div className="notice mt-1" style={{ marginBottom: 16 }}>
+            <IconInfo aria-hidden="true" />
+            <div className="notice__body">For workspaces where you are learning something, a finished session doesn’t mean a topic is understood. Those ratings come only from what you record in saved places and topic pages.</div>
+          </div>
+        )}
         {workspaces.length === 0 ? (
-          <EmptyState title="No workspaces yet">Add a workspace to see progress by topic.</EmptyState>
+          <EmptyState title="No workspaces yet">Add a workspace to see where each one stands.</EmptyState>
         ) : (
           <div className="stack gap-3">
             {workspaces.map((c) => {
+              if (c.kind !== 'learning') {
+                const sm = workspaceSummary(db, c);
+                return (
+                  <div key={c.id} className="card understanding-row">
+                    <div className="row gap-3" style={{ minWidth: 0 }}>
+                      <WorkspaceTile workspace={c} />
+                      <div className="grow">
+                        <Link to={`/workspaces/${c.id}`} className="strong small">{c.title}</Link>
+                        <p className="xs muted num inline-meta"><span>{sm.done}/{sm.total} tasks done</span><span>{sm.open} open</span></p>
+                      </div>
+                    </div>
+                    <div className="understanding-row__bar">
+                      <ProgressBar value={sm.ratio} label={`${c.title} progress`} />
+                      {sm.next && <p className="xs muted mt-2 truncate">Next: {sm.next.title}</p>}
+                    </div>
+                  </div>
+                );
+              }
               const p = workspaceProgress(db, c);
               const u = p.understanding;
               const total = Math.max(1, p.total);
@@ -88,7 +131,7 @@ export function Progress() {
                     <WorkspaceTile workspace={c} />
                     <div className="grow">
                       <Link to={`/workspaces/${c.id}`} className="strong small">{c.title}</Link>
-                      <p className="xs muted num inline-meta"><span>{p.completed}/{p.total} complete</span><span>{p.needsReview} to review</span></p>
+                      <p className="xs muted num inline-meta"><span>{p.completed}/{p.total} topics complete</span><span>{p.needsReview} to review</span></p>
                     </div>
                   </div>
                   <div className="understanding-row__bar">
@@ -111,24 +154,25 @@ export function Progress() {
         )}
 
         {(review.length > 0 || questions.length > 0) && (
-          <div className="two-col mt-4">
+          <div className={cx('mt-4', review.length > 0 && questions.length > 0 ? 'two-col' : undefined)}>
+            {review.length > 0 && (
+              <div className="card">
+                <h3>Needs review <span className="muted num">({review.length})</span></h3>
+                <ul className="stack gap-2 mt-3">
+                  {review.map((t) => (
+                    <li key={t.id} className="row gap-2">
+                      <Link to={`/workspaces/${t.workspaceId}/topics/${t.id}`} className="grow small truncate">{t.title}</Link>
+                      <StatusBadge status={t.status} />
+                      <Link to={sessionLink(t.id, { task: 'Review' })} className="btn btn--ghost btn--sm">Review</Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="card">
-              <h3>Needs review <span className="muted num">({review.length})</span></h3>
+              <h3>Still unresolved <span className="muted num">({questions.length})</span></h3>
               <ul className="stack gap-2 mt-3">
-                {review.length === 0 && <li className="small muted">Nothing flagged.</li>}
-                {review.map((t) => (
-                  <li key={t.id} className="row gap-2">
-                    <Link to={`/workspaces/${t.workspaceId}/topics/${t.id}`} className="grow small truncate">{t.title}</Link>
-                    <StatusBadge status={t.status} />
-                    <Link to={sessionLink(t.id, { task: 'Review' })} className="btn btn--ghost btn--sm">Review</Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="card">
-              <h3>Open questions <span className="muted num">({questions.length})</span></h3>
-              <ul className="stack gap-2 mt-3">
-                {questions.length === 0 && <li className="small muted">No open questions.</li>}
+                {questions.length === 0 && <li className="small muted">Nothing unresolved.</li>}
                 {questions.slice(0, 5).map((q) => (
                   <li key={q.id} className="row gap-2 small" style={{ alignItems: 'flex-start' }}>
                     <IconQuestion size={14} className="muted" style={{ marginTop: 3 }} aria-hidden="true" />

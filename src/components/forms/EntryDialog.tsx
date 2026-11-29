@@ -123,7 +123,7 @@ export function EntryDialog({ open, onClose, entry, draft, onSaved }: { open: bo
             </select>
           </Field>
           <Field label="Name" optional={!!v.topicId} htmlFor={`${id}-n`} error={errors.title} className="span-2">
-            <input id={`${id}-n`} className="input" value={v.title} onChange={(e) => set('title', e.target.value)} placeholder={db.topics.find((t) => t.id === v.topicId)?.title ?? 'e.g. Practice questions'} />
+            <input id={`${id}-n`} className="input" value={v.title} onChange={(e) => set('title', e.target.value)} placeholder={db.topics.find((t) => t.id === v.topicId)?.title ?? 'e.g. Draft the launch announcement'} />
           </Field>
           <Field label="Date" htmlFor={`${id}-d`} error={errors.date}>
             <input id={`${id}-d`} className="input" type="date" value={v.date} onChange={(e) => set('date', e.target.value)} />

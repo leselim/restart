@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDb } from '../lib/store';
 import { navigate } from '../lib/router';
 import { Dialog, StatusBadge } from './ui';
-import { IconLearning, IconSearch, IconTasks, IconThoughts } from './icons';
+import { IconSearch, IconTasks, IconThoughts, IconWorkspace } from './icons';
 
 interface Result {
   id: string;
@@ -73,7 +73,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
     listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [active]);
 
-  const icon = (g: Result['group']) => (g === 'Thoughts' ? <IconThoughts size={15} /> : g === 'Tasks' ? <IconTasks size={15} /> : <IconLearning size={15} />);
+  const icon = (g: Result['group']) => (g === 'Thoughts' ? <IconThoughts size={15} /> : g === 'Tasks' ? <IconTasks size={15} /> : <IconWorkspace size={15} />);
 
   return (
     <Dialog open={open} onClose={onClose} title="Search" description="Workspaces, topics, notes, tasks and parked thoughts.">

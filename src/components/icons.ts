@@ -1,7 +1,7 @@
 // One icon family across the product: Lucide (via react-icons). Import icons from here only.
 export {
   LuLayoutGrid as IconOverview,
-  LuBookOpen as IconLearning,
+  LuBriefcase as IconWork,
   LuFolder as IconWorkspace,
   LuBookmark as IconCheckpoint,
   LuCalendarDays as IconPlanner,

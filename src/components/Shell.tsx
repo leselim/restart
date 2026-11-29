@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { isActive, Link, navigate, useLocation } from '../lib/router';
-import { useDb } from '../lib/store';
+import { useDb, useStore } from '../lib/store';
 import { LogoMark, Wordmark } from './Logo';
 import {
   IconCheckpoint,
@@ -19,7 +19,8 @@ import {
   IconTimer,
   IconPlay,
 } from './icons';
-import { IconButton, Menu, cx } from './ui';
+import { Button, IconButton, Menu, cx, useConfirm, useToast } from './ui';
+import { hasSampleData, withoutSample } from '../lib/data/sample';
 import { QuickCapture } from './QuickCapture';
 import { SearchDialog } from './SearchDialog';
 
@@ -140,6 +141,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <Menu label="More" items={MORE.map((m) => ({ label: m.label, icon: <m.icon />, onSelect: () => navigate(m.to) }))} />
             </header>
             <div className="canvas__scroll">
+              <SampleBanner />
               <main id="main" tabIndex={-1} style={{ outline: 'none' }}>
                 {children}
               </main>
@@ -150,7 +152,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <nav className="tabbar" aria-label="Main">
           <TabItem to="/" label="Today" icon={<IconOverview size={20} />} path={path} />
           <TabItem to="/workspaces" label="Workspaces" icon={<IconWorkspace size={20} />} path={path} />
-          <Link to="/focus" className="tabbar__study" aria-label={sessionLive ? 'Focus session (in progress)' : 'Start focusing'} aria-current={isActive('/focus', path) ? 'page' : undefined}>
+          <Link to="/focus" className="tabbar__focus" aria-label={sessionLive ? 'Focus session (in progress)' : 'Start focusing'} aria-current={isActive('/focus', path) ? 'page' : undefined}>
             <IconPlay size={22} aria-hidden="true" />
             {sessionLive && <span className="rail__dot" aria-hidden="true" />}
           </Link>
@@ -162,6 +164,27 @@ export function Shell({ children }: { children: ReactNode }) {
       <QuickCapture open={captureOpen} onClose={() => setCaptureOpen(false)} />
       <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
     </ShellContext.Provider>
+  );
+}
+
+/** Shown on every screen while sample records exist, so example data is never mistaken for the person's own. */
+function SampleBanner() {
+  const db = useDb();
+  const store = useStore();
+  const confirm = useConfirm();
+  const toast = useToast();
+  if (!hasSampleData(db)) return null;
+  const remove = async () => {
+    const ok = await confirm({ title: 'Remove sample data?', body: 'The sample workspaces, tasks, saved places and plans are removed. Anything you created yourself stays.', confirmLabel: 'Remove sample data' });
+    if (!ok) return;
+    store.update(withoutSample);
+    toast.show('Sample data removed');
+  };
+  return (
+    <div className="sample-banner" role="note">
+      <p><strong>Sample data.</strong> You are looking at example records, not your own work.</p>
+      <Button variant="outline" size="sm" onClick={remove}>Remove sample data</Button>
+    </div>
   );
 }
 

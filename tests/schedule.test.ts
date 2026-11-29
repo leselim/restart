@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { baseDb, entry, NOW, withWorkspace } from './helpers';
-import { derivedStatus, findConflicts, freeSlotsForDate, isWithinAvailability, missedEntries, proposeWeek, studyQueue, subtract, suggestSlot } from '../src/lib/logic/schedule';
+import { derivedStatus, findConflicts, freeSlotsForDate, isWithinAvailability, missedEntries, proposeWeek, topicQueue, subtract, suggestSlot } from '../src/lib/logic/schedule';
 import { updateTopic } from '../src/lib/data/mutations';
 
 test('detects overlapping sessions but not back-to-back ones', () => {
@@ -54,7 +54,7 @@ test('study queue: in progress, then review, then unblocked new topics', () => {
   let db = updateTopic(d0, b, { status: 'needs_review' });
   db = updateTopic(db, d, { status: 'in_progress' });
   db = updateTopic(db, c, { prerequisiteIds: [a] });
-  assert.deepEqual(studyQueue(db).map((t) => t.title), ['D', 'B', 'A', 'C']);
+  assert.deepEqual(topicQueue(db).map((t) => t.title), ['D', 'B', 'A', 'C']);
 });
 
 test('filling a week never overwrites existing plans', () => {

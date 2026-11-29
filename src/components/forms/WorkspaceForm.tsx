@@ -2,7 +2,7 @@ import { useEffect, useId } from 'react';
 import { z } from 'zod';
 import type { Workspace, Tint } from '../../lib/types';
 import { requiredText, useZodForm } from '../../lib/forms';
-import { Button, Dialog, Field, Segmented, cx } from '../ui';
+import { Button, Dialog, Field, cx } from '../ui';
 import { IconCheck } from '../icons';
 
 export const TINTS: Array<{ value: Tint; label: string }> = [
@@ -70,21 +70,21 @@ export function WorkspaceFormDialog({
     >
       <form id={`${id}-f`} className="stack gap-4" onSubmit={submit} noValidate>
         {!initial && (
-          <Segmented
-            name={`${id}-kind`}
-            label="Type"
-            value={form.values.kind as 'general' | 'learning'}
-            onChange={(k) => form.set('kind', k)}
-            options={[{ value: 'general', label: 'General' }, { value: 'learning', label: 'Learning' }]}
-          />
+          <label className="check">
+            <input type="checkbox" checked={form.values.kind === 'learning'} onChange={(e) => form.set('kind', e.target.checked ? 'learning' : 'general')} />
+            <span>
+              <span className="strong">I’m learning something here</span>
+              <span className="small muted" style={{ display: 'block' }}>Adds topics, and a way to rate how well you understand each one.</span>
+            </span>
+          </label>
         )}
         <div className="form-grid" style={form.values.kind === 'learning' ? { gridTemplateColumns: 'minmax(0,1fr) 110px' } : undefined}>
           <Field label="Name" htmlFor={`${id}-t`} error={form.errors.title}>
-            <input id={`${id}-t`} className="input" value={form.values.title} onChange={(e) => form.set('title', e.target.value)} onBlur={() => form.touch('title')} aria-invalid={!!form.errors.title} placeholder={form.values.kind === 'learning' ? 'e.g. Cloud Fundamentals' : 'e.g. Studio website'} data-autofocus />
+            <input id={`${id}-t`} className="input" value={form.values.title} onChange={(e) => form.set('title', e.target.value)} onBlur={() => form.touch('title')} aria-invalid={!!form.errors.title} placeholder={form.values.kind === 'learning' ? 'e.g. Certification exam' : 'e.g. Product launch'} data-autofocus />
           </Field>
           {form.values.kind === 'learning' && (
             <Field label="Short code" optional htmlFor={`${id}-c`} error={form.errors.code} hint="Shown on tiles">
-              <input id={`${id}-c`} className="input" value={form.values.code} onChange={(e) => form.set('code', e.target.value.toUpperCase())} aria-invalid={!!form.errors.code} placeholder="CLF" maxLength={4} />
+              <input id={`${id}-c`} className="input" value={form.values.code} onChange={(e) => form.set('code', e.target.value.toUpperCase())} aria-invalid={!!form.errors.code} placeholder="EXM" maxLength={4} />
             </Field>
           )}
         </div>
@@ -93,7 +93,7 @@ export function WorkspaceFormDialog({
         </Field>
         <div className="form-grid">
           <Field label="Goal" optional htmlFor={`${id}-g`} error={form.errors.goal}>
-            <input id={`${id}-g`} className="input" value={form.values.goal} onChange={(e) => form.set('goal', e.target.value)} placeholder="e.g. Launch before the end of the month" />
+            <input id={`${id}-g`} className="input" value={form.values.goal} onChange={(e) => form.set('goal', e.target.value)} placeholder="e.g. Launch on the agreed date" />
           </Field>
           <Field label="Target date" optional htmlFor={`${id}-dl`}>
             <input id={`${id}-dl`} className="input" type="date" value={form.values.deadline} onChange={(e) => form.set('deadline', e.target.value)} />
@@ -112,12 +112,12 @@ export function WorkspaceFormDialog({
         </fieldset>
         {!initial && form.values.kind === 'learning' && (
           <Field label="Topics" optional htmlFor={`${id}-tp`} hint="One per line. Add “ @ where you are” to record your current position, e.g. “Loops @ Exercise 4”.">
-            <textarea id={`${id}-tp`} className="textarea" rows={5} value={form.values.topics} onChange={(e) => form.set('topics', e.target.value)} placeholder={'Variables and types\nLoops @ Exercise 4\nFunctions'} />
+            <textarea id={`${id}-tp`} className="textarea" rows={5} value={form.values.topics} onChange={(e) => form.set('topics', e.target.value)} placeholder={'The project lifecycle\nScheduling @ Chapter 7\nRisk management'} />
           </Field>
         )}
         {!initial && form.values.kind === 'general' && (
           <Field label="First tasks" optional htmlFor={`${id}-tk`} hint="One per line. You can add more later.">
-            <textarea id={`${id}-tk`} className="textarea" rows={4} value={form.values.tasks} onChange={(e) => form.set('tasks', e.target.value)} placeholder={'Sketch the homepage\nChoose fonts\nWrite the About page'} />
+            <textarea id={`${id}-tk`} className="textarea" rows={4} value={form.values.tasks} onChange={(e) => form.set('tasks', e.target.value)} placeholder={'Confirm the date\nBook the venue\nSend the invitations'} />
           </Field>
         )}
       </form>

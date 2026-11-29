@@ -141,7 +141,7 @@ export function Workspaces() {
             title={showArchived ? 'No archived workspaces' : 'What are you working on?'}
             action={!showArchived && <Button variant="primary" onClick={() => setCreating(true)}><IconPlus aria-hidden="true" /> New workspace</Button>}
           >
-            {showArchived ? 'Workspaces you archive wait here with everything intact.' : 'A workspace can be a project, a job search, a course or a list of everyday jobs. Sections are optional.'}
+            {showArchived ? 'Workspaces you archive wait here with everything intact.' : 'A workspace can be a launch, a client, a job search, an exam or the everyday jobs at home. Sections are optional.'}
           </EmptyState>
         </div>
       ) : (
@@ -156,6 +156,7 @@ export function Workspaces() {
                     <h2 className="workspace-panel__title">
                       <Link to={`/workspaces/${c.id}`} className="stretched">{c.title}</Link>
                     </h2>
+                    {c.sample && <span className="badge badge--outline">Sample</span>}
                     {(c.goal || c.description) && <p className="small workspace-panel__desc clamp-2">{c.goal || c.description}</p>}
                   </div>
                   <div className="raise">

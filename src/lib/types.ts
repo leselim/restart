@@ -10,7 +10,7 @@ export type Tint = 'sky' | 'lavender' | 'mint' | 'butter' | 'rose';
 export type Importance = 'high' | 'medium' | 'low';
 
 export type TopicStatus = 'not_started' | 'in_progress' | 'needs_review' | 'completed';
-/** Self-rated understanding — deliberately separate from status: finishing is not the same as understanding. */
+/** Self-rated understanding, deliberately separate from status: finishing is not the same as understanding. */
 export type Understanding = 'unrated' | 'shaky' | 'partial' | 'solid';
 export type ConceptLevel = 'understood' | 'partial' | 'needs_work';
 
@@ -92,7 +92,7 @@ export interface Topic {
   prerequisiteIds: ID[];
   estimateMinutes: number;
   order: number;
-  /** Set when the learner marks the topic completed; cleared if it is reopened. */
+  /** Set when the person marks the topic completed; cleared if it is reopened. */
   completedAt: ISODateTime | null;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -210,6 +210,8 @@ export interface Task {
 
 export type ThoughtCategory = 'personal' | 'work' | 'idea' | 'choice';
 export type ThoughtStatus = 'inbox' | 'scheduled' | 'done' | 'archived';
+/** task: became a task. explore: an idea given a first step. decided: a choice resolved. archived: kept but set aside. */
+export type ThoughtOutcome = 'task' | 'explore' | 'decided' | 'archived' | 'done';
 export interface Thought {
   id: ID;
   title: string;
@@ -220,6 +222,18 @@ export interface Thought {
   createdAt: ISODateTime;
   capturedInSessionId: ID | null;
   taskId: ID | null;
+  /** Optional link to a workspace, set while sorting. */
+  workspaceId: ID | null;
+  /** While in the inbox: hidden from "to sort" until this day. */
+  reviewOn: LocalDate | null;
+  /** For choices: the day a decision is needed by. */
+  decideBy: LocalDate | null;
+  /** How this thought was resolved. Null while it is still waiting. */
+  outcome: ThoughtOutcome | null;
+  /** What was decided, for choices resolved with a decision. */
+  decision: string;
+  resolvedAt: ISODateTime | null;
+  updatedAt: ISODateTime;
   sample?: boolean;
 }
 

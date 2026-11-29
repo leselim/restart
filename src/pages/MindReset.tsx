@@ -2,9 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type 
 import { useDb, useStore } from '../lib/store';
 import { Link, navigate } from '../lib/router';
 import { Page } from '../components/Shell';
-import { Button, Field, cx } from '../components/ui';
+import { Button, Field, cx, useToast } from '../components/ui';
 import { IconArrowLeft, IconArrowRight, IconCheck, IconChoice, IconClose, IconIdea, IconPlus, IconRelease, IconStar, IconTasks } from '../components/icons';
-import { completeMindReset } from '../lib/data/mutations';
+import { addScheduleEntries, completeMindReset, sortThought, type ResetCreated } from '../lib/data/mutations';
+import { buildResetPlan, entriesForBlocks } from '../lib/logic/resetPlan';
 import { findConflicts, suggestSlot } from '../lib/logic/schedule';
 import { addDays, formatRelativeDay, startOfWeek, toLocalDate, today } from '../lib/dates';
 import { uid } from '../lib/id';
@@ -112,7 +113,7 @@ export function MindReset() {
   const store = useStore();
   const [draft, setDraft] = useState<Draft>(() => readDraft(defaults(db)));
   const [release, setRelease] = useState<Item[]>([]);
-  const [result, setResult] = useState<MindResetRecord | null>(null);
+  const [result, setResult] = useState<{ record: MindResetRecord; created: ResetCreated } | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
 
@@ -149,7 +150,7 @@ export function MindReset() {
     store.update(() => done.db);
     saveDraft(null);
     setRelease([]);
-    setResult(done.reset);
+    setResult({ record: done.reset, created: done.created });
   };
 
   const startAgain = () => {
@@ -162,7 +163,7 @@ export function MindReset() {
   const activeBox: BoxKey | null = step >= 1 && step <= 4 ? (['tasks', 'choices', 'ideas', 'release'] as const)[step - 1] : null;
 
   return (
-    <Page title="Mind reset" lead="Ten minutes to move what’s looping in your head onto the page.">
+    <Page title="Mind reset" lead="Ten minutes to move what’s looping in your head onto the page, then a plan for what matters.">
       <div className="reset">
         {step < DONE && <Stepper step={step} onGo={goTo} />}
 
@@ -309,7 +310,7 @@ export function MindReset() {
               </StepFrame>
             )}
 
-            {step === DONE && result && <Done record={result} onAgain={startAgain} headingRef={headingRef} />}
+            {step === DONE && result && <Done record={result.record} created={result.created} onAgain={startAgain} headingRef={headingRef} />}
           </section>
 
           {step < DONE && (
@@ -364,7 +365,7 @@ function SetUp({ onStart, hasDraft, headingRef }: { onStart: () => void; hasDraf
     <div className="reset__panel enter">
       <p className="reset__eyebrow"><span>Step 1 of 5</span><span className="reset__tag">Set up</span></p>
       <h2 id="reset-title" ref={headingRef} tabIndex={-1} className="reset__title">
-        Declutter your <span className="serif-pill">mind</span> in under 10 minutes.
+        Declutter your <span className="emphasis-pill">mind</span> in under 10 minutes.
       </h2>
       <p className="reset__lead">Everything looping in your head belongs in one of four boxes. Take them one at a time and keep what matters.</p>
       <ul className="reset-grid">
@@ -536,39 +537,146 @@ function BeginPlan({ draft, onChange }: { draft: Draft; onChange: (p: Partial<Dr
   );
 }
 
-function Done({ record, onAgain, headingRef }: { record: MindResetRecord; onAgain: () => void; headingRef: React.RefObject<HTMLHeadingElement | null> }) {
+function Done({ record, created, onAgain, headingRef }: { record: MindResetRecord; created: ResetCreated; onAgain: () => void; headingRef: React.RefObject<HTMLHeadingElement | null> }) {
+  const db = useDb();
+  const store = useStore();
+  const toast = useToast();
+  const [approved, setApproved] = useState(false);
+  // Computed once from what the reset just produced, so the proposal does not shift while the person reads it.
+  const plan = useMemo(() => buildResetPlan(store.get(), created), []); // eslint-disable-line react-hooks/exhaustive-deps
   const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-  const rows: Array<{ key: BoxKey; big: number; text: string }> = [
-    { key: 'tasks', big: record.tasks, text: record.tasks ? `${plural(record.tasks, 'task')} saved${record.focusTasks ? `, ${record.focusTasks} due today` : ''}.` : 'No tasks this time.' },
-    { key: 'choices', big: record.choices, text: record.choices ? `${plural(record.choices, 'choice')} parked in your parking lot.` : 'No open choices.' },
-    { key: 'ideas', big: record.ideas, text: record.ideas ? `${plural(record.ideas, 'idea')} kept safe for later.` : 'No ideas this time.' },
-    { key: 'release', big: record.released, text: record.released ? `${plural(record.released, 'worry', 'worries')} let go and not saved.` : 'Nothing to release today.' },
-  ];
+  const thoughtOf = (id: string) => db.thoughts.find((x) => x.id === id);
+  const approve = () => {
+    store.update((d) => addScheduleEntries(d, entriesForBlocks(plan.blocks)));
+    setApproved(true);
+    toast.show(`Added ${plural(plan.blocks.length, 'block')} to your plan`);
+  };
+  const setDay = (id: string, kind: 'decideBy' | 'later', days: number) => store.update((d) => sortThought(d, id, { kind, date: addDays(today(), days) }).db);
+  const next = plan.next;
+  const nothing = record.tasks + record.choices + record.ideas + record.released === 0;
+  const dayLabel = (date: string) => (date === today() ? 'today' : formatRelativeDay(date).toLowerCase());
+
   return (
-    <div className="reset__panel enter">
+    <div className="reset__panel enter rplan">
       <p className="reset__eyebrow">Reset complete</p>
       <h2 id="reset-title" ref={headingRef} tabIndex={-1} className="reset__title">
-        Your head has more <span className="serif-pill">room</span> now.
+        Here is what <span className="emphasis-pill">matters</span> now.
       </h2>
-      <p className="reset__lead">Everything you kept is in the right place, and what you released is gone.</p>
-      <ul className="reset-grid reset-grid--done">
-        {rows.map((r) => (
-          <li key={r.key} className={cx('reset-grid__box', `tint-${BOXES[r.key].tint}`)}>
-            <span className="reset-grid__num num">{r.big}</span>
-            <h3>{BOXES[r.key].label}</h3>
-            <p className="small">{r.text}</p>
-          </li>
-        ))}
-      </ul>
+      {nothing ? (
+        <p className="reset__lead">You did not add anything this time. Come back whenever your head gets busy.</p>
+      ) : (
+        <p className="reset__lead">Nothing goes on your calendar until you approve it below.</p>
+      )}
+
+      {next.kind !== 'add_material' && (
+        <section className="rplan__block" aria-labelledby="rp-next">
+          <h3 id="rp-next" className="h-label">Start with</h3>
+          <p className="rplan__big">{next.title}</p>
+          <ul className="because">{next.because.slice(0, 3).map((b) => <li key={b}>{b}</li>)}</ul>
+          <div className="row gap-2 mt-3">
+            <Button variant="primary" onClick={() => navigate(next.cta.to)}><IconArrowRight aria-hidden="true" /> {next.cta.label}</Button>
+          </div>
+        </section>
+      )}
+
+      {(created.focusTasks.length > 0 || record.focusTasks > 0) && (
+        <section className="rplan__block" aria-labelledby="rp-today">
+          <h3 id="rp-today" className="h-label">Today, fitted to your time</h3>
+          <p className="small">{plan.fit}</p>
+          {plan.blocks.length > 0 && (
+            <ul className="rplan__list">
+              {plan.blocks.map((b) => (
+                <li key={b.task.id}>
+                  <span className="strong">{b.task.title}</span>
+                  <span className="muted small">{dayLabel(b.date)} at {b.start}, {b.minutes} minutes</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {plan.unplaced.length > 0 && <p className="small muted">No free time found for: {plan.unplaced.map((x) => x.title).join(', ')}.</p>}
+          {plan.blocks.length > 0 && (
+            <div className="row gap-2 mt-3">
+              {approved ? <span className="badge badge--good"><IconCheck size={12} aria-hidden="true" /> Added to your plan</span> : <Button variant="outline" onClick={approve}>Add {plan.blocks.length === 1 ? 'this' : 'these'} to my plan</Button>}
+              {approved && <Link to="/planner" className="link-btn">Open planner</Link>}
+            </div>
+          )}
+        </section>
+      )}
+
+      {plan.canWait.length > 0 && (
+        <section className="rplan__block" aria-labelledby="rp-wait">
+          <h3 id="rp-wait" className="h-label">Can wait</h3>
+          <p className="small">{plural(plan.canWait.length, 'task')} saved without a date, so nothing is pressing you.{' '}
+            <Link to="/thoughts?tab=tasks" className="link-btn">See tasks</Link></p>
+        </section>
+      )}
+
+      {created.choices.length > 0 && (
+        <section className="rplan__block" aria-labelledby="rp-dec">
+          <h3 id="rp-dec" className="h-label">Decisions that need attention</h3>
+          <ul className="rplan__list">
+            {created.choices.map((c) => {
+              const th = thoughtOf(c.thoughtId);
+              return (
+                <li key={c.thoughtId}>
+                  <span className="strong">{c.title}</span>
+                  {c.step ? (
+                    <span className="muted small">First step: {c.step.title}{c.step.dueDate ? `, by ${dayLabel(c.step.dueDate)}` : ''}</span>
+                  ) : th?.decideBy ? (
+                    <span className="muted small">Decide by {dayLabel(th.decideBy)}. Today will remind you.</span>
+                  ) : (
+                    <span className="chips" role="group" aria-label={`Decide “${c.title}” by`}>
+                      <span className="small muted">Decide by</span>
+                      {[{ l: 'Tomorrow', d: 1 }, { l: 'In 3 days', d: 3 }, { l: 'Next week', d: 7 }].map((o) => (
+                        <button key={o.l} type="button" className="chip" onClick={() => setDay(c.thoughtId, 'decideBy', o.d)}>{o.l}</button>
+                      ))}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {created.ideas.length > 0 && (
+        <section className="rplan__block" aria-labelledby="rp-idea">
+          <h3 id="rp-idea" className="h-label">Ideas</h3>
+          <ul className="rplan__list">
+            {created.ideas.map((i) => {
+              const th = thoughtOf(i.thoughtId);
+              return (
+                <li key={i.thoughtId}>
+                  <span className="strong">{i.title}</span>
+                  {i.step && i.date ? (
+                    <span className="muted small">First step planned for {dayLabel(i.date)} at {i.start}</span>
+                  ) : th?.reviewOn && th.reviewOn > today() ? (
+                    <span className="muted small">You will look at it again {dayLabel(th.reviewOn)}.</span>
+                  ) : (
+                    <span className="chips" role="group" aria-label={`Look at “${i.title}” again`}>
+                      <span className="small muted">Look again</span>
+                      {[{ l: 'Next week', d: 7 }, { l: 'In a month', d: 30 }].map((o) => (
+                        <button key={o.l} type="button" className="chip" onClick={() => setDay(i.thoughtId, 'later', o.d)}>{o.l}</button>
+                      ))}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {record.released > 0 && (
+        <section className="rplan__block" aria-labelledby="rp-rel">
+          <h3 id="rp-rel" className="h-label">Released</h3>
+          <p className="small">{plural(record.released, 'worry', 'worries')} let go. They were never saved.</p>
+        </section>
+      )}
+
       <div className="reset__foot">
-        <Button variant="primary" onClick={() => navigate('/')}>
-          Back to overview
-        </Button>
-        <Link to="/thoughts?tab=tasks" className="btn btn--outline">See my tasks</Link>
-        <Link to="/planner" className="btn btn--ghost">Open planner</Link>
-        <Button variant="ghost" onClick={onAgain}>
-          Start another
-        </Button>
+        <Button variant="primary" onClick={() => navigate('/')}>Back to Today</Button>
+        <Button variant="ghost" onClick={onAgain}>Start another</Button>
       </div>
     </div>
   );

@@ -237,7 +237,7 @@
   .tabbar__item[aria-current='page'], .tabbar__item[aria-expanded='true'] { color: #fff; }
   .tabbar__more { display: flex; justify-content: center; }
   .tabbar__more .menu-wrap, .tabbar__more .tabbar__item { width: 100%; }
-  .tabbar__study {
+  .tabbar__focus {
     justify-self: center;
     width: 54px;
     height: 54px;
@@ -249,5 +249,5 @@
     margin-top: -2px;
     position: relative;
   }
-  .tabbar__study .rail__dot { box-shadow: 0 0 0 2px var(--cream); background: var(--sky-line); }
+  .tabbar__focus .rail__dot { box-shadow: 0 0 0 2px var(--cream); background: var(--sky-line); }
 }

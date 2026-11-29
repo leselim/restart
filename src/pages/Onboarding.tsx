@@ -6,16 +6,18 @@ import { AvailabilityEditor, availabilityValid } from '../components/Availabilit
 import { Button, Field, IconButton, Progress } from '../components/ui';
 import { IconArrowLeft, IconArrowRight, IconClose, IconPlus } from '../components/icons';
 import { parseTopicLines, TINTS } from '../components/forms/WorkspaceForm';
-import { addTopic, createWorkspace, deriveCode, updatePreferences } from '../lib/data/mutations';
+import { addTask, addTopic, createWorkspace, deriveCode, updatePreferences } from '../lib/data/mutations';
 import { sampleDatabase } from '../lib/data/sample';
 import type { AvailabilityWindow } from '../lib/types';
 import { uid } from '../lib/id';
 
-const GOAL_PRESETS = ['Pass an exam', 'Finish a workspace', 'Build a habit', 'Learn for work', 'Catch up on missed work', 'Learn a new skill'];
+const GOAL_PRESETS = ['Catch up on what I have fallen behind on', 'Get something moving again', 'Make sense of everything I have to do', 'Build a steadier routine', 'Prepare for something coming up', 'Find a new opportunity', 'Learn something new'];
 
 interface DraftWorkspace {
   id: string;
   title: string;
+  tasks: string;
+  learning: boolean;
   topics: string;
 }
 
@@ -25,7 +27,7 @@ export function Onboarding() {
   const store = useStore();
   const [step, setStep] = useState(-1); // -1 = welcome
   const [name, setName] = useState('');
-  const [studying, setStudying] = useState('');
+  const [workingOn, setWorkingOn] = useState('');
   const [goals, setGoals] = useState<string[]>([]);
   const [customGoal, setCustomGoal] = useState('');
   const [availability, setAvailability] = useState<AvailabilityWindow[]>([
@@ -34,7 +36,7 @@ export function Onboarding() {
     { id: uid('av'), weekday: 6, start: '09:00', end: '10:30' },
   ]);
   const [sessionMinutes, setSessionMinutes] = useState(45);
-  const [workspaces, setWorkspaces] = useState<DraftWorkspace[]>([{ id: uid('dc'), title: '', topics: '' }]);
+  const [workspaces, setWorkspaces] = useState<DraftWorkspace[]>([{ id: uid('dc'), title: '', tasks: '', learning: false, topics: '' }]);
   const [error, setError] = useState('');
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -47,7 +49,7 @@ export function Onboarding() {
     store.update((d) => {
       let next = updatePreferences(d, {
         displayName: name.trim().slice(0, 40),
-        workingOn: studying.trim().slice(0, 120),
+        workingOn: workingOn.trim().slice(0, 120),
         goals,
         availability: availabilityValid(availability) ? availability : [],
         sessionMinutes,
@@ -57,9 +59,18 @@ export function Onboarding() {
         workspaces
           .filter((c) => c.title.trim())
           .forEach((c, i) => {
-            const lines = parseTopicLines(c.topics);
-            const { db: withWorkspace, workspace, section } = createWorkspace(next, { title: c.title.trim().slice(0, 80), kind: lines.length ? 'learning' : 'general', code: deriveCode(c.title), description: '', tint: TINTS[(next.workspaces.length + i) % TINTS.length].value });
-            next = section ? lines.reduce((acc, t) => addTopic(acc, workspace.id, { title: t.title, position: t.position, sectionId: section.id }).db, withWorkspace) : withWorkspace;
+            const lines = c.learning ? parseTopicLines(c.topics) : [];
+            const { db: withWorkspace, workspace, section } = createWorkspace(next, { title: c.title.trim().slice(0, 80), kind: c.learning ? 'learning' : 'general', code: c.learning ? deriveCode(c.title) : '', description: '', tint: TINTS[(next.workspaces.length + i) % TINTS.length].value });
+            if (c.learning && section) {
+              next = lines.reduce((acc, t) => addTopic(acc, workspace.id, { title: t.title, position: t.position, sectionId: section.id }).db, withWorkspace);
+            } else {
+              next = c.tasks
+                .split('\n')
+                .map((l) => l.trim())
+                .filter(Boolean)
+                .slice(0, 20)
+                .reduce((acc, title) => addTask(acc, { title: title.slice(0, 140), description: '', workspaceId: workspace.id, topicId: null, importance: 'medium', estimateMinutes: 30, dueDate: null }).db, withWorkspace);
+            }
           });
       }
       return next;
@@ -92,10 +103,10 @@ export function Onboarding() {
             <Wordmark className="wordmark--lg" />
           </div>
           <h1 ref={headingRef} tabIndex={-1} className="onboard__headline">
-            You can fall <span className="serif-pill">behind</span> without losing your place
+            You don’t have to <span className="emphasis-pill">start over</span>. Start from where you are.
           </h1>
           <p className="onboard__lead">
-            RESTART remembers exactly where you stopped in every workspace, keeps stray thoughts out of your way, and helps you rebuild a realistic plan when life gets in the way. No streaks, no guilt.
+            Behind on something, overwhelmed, or just lost your place? RESTART helps you see what matters next, pick things back up, and make a plan that fits the time you really have. You can fall behind without losing your place. No streaks, no guilt.
           </p>
           <div className="row gap-2 wrap mt-6">
             <Button variant="primary" size="lg" onClick={() => setStep(0)}>
@@ -124,14 +135,14 @@ export function Onboarding() {
         <Progress value={(step + 1) / STEPS.length} label="Setup progress" />
 
         <h1 ref={headingRef} tabIndex={-1} className="onboard__title">
-          {['First, a little about you', 'What are you working towards?', 'When do you usually have time?', 'What are you working on?'][step]}
+          {['First, a little about you', 'What would help most right now?', 'When can you usually focus?', 'What is one thing you want to get back on top of?'][step]}
         </h1>
         <p className="onboard__lead small">
           {[
             'Used for greetings only. Skip anything you like.',
             'Pick any that fit. They help you remember why, on the harder weeks.',
             'Plans and catch-up only ever use these times. RESTART never assumes you have more time.',
-            'Add a workspace and paste its topics, one per line. Add “ @ where you are” if you’ve already started.',
+            'Name a workspace and, if you like, add a few tasks, one per line. You can add more any time.',
           ][step]}
         </p>
 
@@ -141,8 +152,8 @@ export function Onboarding() {
               <Field label="What should we call you?" htmlFor="ob-name" optional>
                 <input id="ob-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="given-name" />
               </Field>
-              <Field label="What are you working on?" htmlFor="ob-study" optional hint="e.g. A job search, a website, Python">
-                <input id="ob-study" className="input" value={studying} onChange={(e) => setStudying(e.target.value)} maxLength={120} />
+              <Field label="What are you working on?" htmlFor="ob-work" optional hint="e.g. A launch, a client project, a job search, getting life in order">
+                <input id="ob-work" className="input" value={workingOn} onChange={(e) => setWorkingOn(e.target.value)} maxLength={120} />
               </Field>
             </div>
           )}
@@ -179,10 +190,10 @@ export function Onboarding() {
           {step === 3 && (
             <div className="stack gap-5">
               {workspaces.map((c, i) => (
-                <div key={c.id} className="onboard__course">
+                <div key={c.id} className="onboard__workspace">
                   <div className="row gap-2">
                     <Field label={`Workspace ${i + 1}`} htmlFor={`${c.id}-t`} className="grow">
-                      <input id={`${c.id}-t`} className="input" value={c.title} onChange={(e) => setWorkspaces(workspaces.map((x) => (x.id === c.id ? { ...x, title: e.target.value } : x)))} placeholder="e.g. Programming Fundamentals" />
+                      <input id={`${c.id}-t`} className="input" value={c.title} onChange={(e) => setWorkspaces(workspaces.map((x) => (x.id === c.id ? { ...x, title: e.target.value } : x)))} placeholder="e.g. Product launch" />
                     </Field>
                     {workspaces.length > 1 && (
                       <IconButton label={`Remove workspace ${i + 1}`} size="sm" tone="plain" onClick={() => setWorkspaces(workspaces.filter((x) => x.id !== c.id))} style={{ marginTop: 26 }}>
@@ -190,13 +201,24 @@ export function Onboarding() {
                       </IconButton>
                     )}
                   </div>
-                  <Field label="Topics" optional htmlFor={`${c.id}-tp`}>
-                    <textarea id={`${c.id}-tp`} className="textarea" rows={4} value={c.topics} onChange={(e) => setWorkspaces(workspaces.map((x) => (x.id === c.id ? { ...x, topics: e.target.value } : x)))} placeholder={'Variables and types\nLoops @ Exercise 4\nFunctions'} />
-                  </Field>
+                  {!c.learning && (
+                    <Field label="Tasks" optional htmlFor={`${c.id}-tk`}>
+                      <textarea id={`${c.id}-tk`} className="textarea" rows={4} value={c.tasks} onChange={(e) => setWorkspaces(workspaces.map((x) => (x.id === c.id ? { ...x, tasks: e.target.value } : x)))} placeholder={'Confirm the date\nBook the venue\nSend the invitations'} />
+                    </Field>
+                  )}
+                  <label className="check small">
+                    <input type="checkbox" checked={c.learning} onChange={(e) => setWorkspaces(workspaces.map((x) => (x.id === c.id ? { ...x, learning: e.target.checked } : x)))} />
+                    <span>I’m learning something here</span>
+                  </label>
+                  {c.learning && (
+                    <Field label="Topics" optional htmlFor={`${c.id}-tp`} hint="One per line. Add “ @ where you are” if you have already started.">
+                      <textarea id={`${c.id}-tp`} className="textarea" rows={4} value={c.topics} onChange={(e) => setWorkspaces(workspaces.map((x) => (x.id === c.id ? { ...x, topics: e.target.value } : x)))} placeholder={'The project lifecycle\nScheduling @ Chapter 7\nRisk management'} />
+                    </Field>
+                  )}
                 </div>
               ))}
               {workspaces.length < 5 && (
-                <Button variant="ghost" onClick={() => setWorkspaces([...workspaces, { id: uid('dc'), title: '', topics: '' }])} style={{ alignSelf: 'flex-start' }}>
+                <Button variant="ghost" onClick={() => setWorkspaces([...workspaces, { id: uid('dc'), title: '', tasks: '', learning: false, topics: '' }])} style={{ alignSelf: 'flex-start' }}>
                   <IconPlus aria-hidden="true" /> Another workspace
                 </Button>
               )}

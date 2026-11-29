@@ -71,7 +71,7 @@ export function Planner() {
       return;
     }
     if (!p.length) {
-      toast.show('No free time left in this view, or nothing left to study.');
+      toast.show('No free time left in this view, or nothing left to plan.');
       return;
     }
     setProposal(p);
@@ -274,7 +274,7 @@ export function Planner() {
             </li>
           ))}
         </ul>
-        <p className="xs muted mt-3">Order: topics in progress, then ones to review, then the next unstarted topics whose prerequisites are done.</p>
+        <p className="xs muted mt-3">Order: today’s priorities, then tasks with a due date, then topics in progress, topics to review, and the next topics whose prerequisites are done.</p>
       </Dialog>
     </Page>
   );

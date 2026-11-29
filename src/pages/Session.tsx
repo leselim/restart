@@ -23,7 +23,7 @@ import {
 import { addThought, discardSession, finishSession, startSession, suggestedStatus, updateActiveSession, updateTask, type FinishInput } from '../lib/data/mutations';
 import { elapsedMs, endSession, isUnattended, pauseSession, reopenSession, resumeSession, timerState, touch, trimToLastActivity } from '../lib/logic/session';
 import { latestCheckpoint, nextAction, placeTitle } from '../lib/logic/insights';
-import { studyQueue } from '../lib/logic/schedule';
+import { topicQueue } from '../lib/logic/schedule';
 import { formatDuration, formatMinutes } from '../lib/dates';
 import { useNow } from '../lib/hooks';
 import { uid } from '../lib/id';
@@ -584,8 +584,8 @@ function CheckpointStep({ session, onDone }: { session: ActiveSession; onDone: (
       <form className="checkpoint-form" onSubmit={save} noValidate>
         <div className="checkpoint-form__q">
           {field('covered', 'What I worked on', 'Sections, pages, files, calls.')}
-          {field('completed', 'What I completed', 'In a sentence or two.')}
-          {field('unresolved', 'What is still unresolved', 'Be specific. It stays visible until you resolve it.')}
+          {field('completed', 'What I completed', topic ? 'In a sentence or two.' : 'A deliverable, a decision, a message sent. A sentence or two is plenty.')}
+          {field('unresolved', 'What is still unresolved', topic ? 'Be specific. It stays visible until you resolve it.' : 'A decision to make, something you are waiting on, or a blocker. It stays visible until you resolve it.')}
           {field('position', 'Where I stopped', 'A page, timestamp, file or step.', 1, true)}
           {field('nextAction', 'What I should do next', 'The very first thing to do when you return.')}
         </div>
@@ -662,7 +662,7 @@ function SessionDone({ checkpoint, minutes, followUp, workspaceId, topicId, task
   const workspace = workspaceId ? db.workspaces.find((c) => c.id === workspaceId) : undefined;
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => headingRef.current?.focus(), []);
-  const next = useMemo(() => studyQueue(db).find((t) => t.id !== topicId), [db, topicId]);
+  const next = useMemo(() => topicQueue(db).find((t) => t.id !== topicId), [db, topicId]);
   const name = topic?.title ?? task?.title ?? label;
   return (
     <div className="page">

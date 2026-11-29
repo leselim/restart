@@ -119,8 +119,8 @@ export function Settings() {
               <Field label="Display name" htmlFor="st-name">
                 <input id="st-name" className="input" value={p.displayName} maxLength={40} onChange={(e) => setP({ ...p, displayName: e.target.value })} autoComplete="given-name" />
               </Field>
-              <Field label="What you’re working on" htmlFor="st-study" optional>
-                <input id="st-study" className="input" value={p.workingOn} maxLength={120} onChange={(e) => setP({ ...p, workingOn: e.target.value })} />
+              <Field label="What you’re working on" htmlFor="st-working" optional>
+                <input id="st-working" className="input" value={p.workingOn} maxLength={120} onChange={(e) => setP({ ...p, workingOn: e.target.value })} />
               </Field>
             </div>
             <Field label="Goals" optional htmlFor="st-goal">

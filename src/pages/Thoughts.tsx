@@ -4,10 +4,12 @@ import { Link, navigate, useLocation } from '../lib/router';
 import { Page, useShell } from '../components/Shell';
 import { CATEGORY_LABEL } from '../components/QuickCapture';
 import { TaskDialog } from '../components/forms/TaskDialog';
+import { SortDialog } from '../components/forms/SortDialog';
 import { Button, WorkspaceTile, EmptyState, IMPORTANCE_LABEL, Menu, cx, useConfirm, useToast } from '../components/ui';
-import { IconArchive, IconArrowRight, IconCheck, IconChoice, IconEdit, IconIdea, IconPlus, IconTasks, IconThoughts, IconTrash, IconUndo, IconUser, IconLearning } from '../components/icons';
+import { IconArchive, IconArrowRight, IconCheck, IconChoice, IconEdit, IconIdea, IconPlus, IconTasks, IconThoughts, IconTrash, IconUndo, IconUser, IconWork } from '../components/icons';
 import { deleteTask, deleteThought, updateTask, updateThought } from '../lib/data/mutations';
-import { formatDateTime, formatDue, formatMinutes, today } from '../lib/dates';
+import { formatDateTime, formatDay, formatDue, formatMinutes, formatRelativeDay, today } from '../lib/dates';
+import { ageInDays, parkedThoughts, thoughtsToSort } from '../lib/logic/sorting';
 import type { Task, Thought, ThoughtCategory } from '../lib/types';
 
 type Tab = 'inbox' | 'tasks' | 'done';
@@ -18,48 +20,59 @@ export function Thoughts() {
   const { openCapture } = useShell();
   const tab = (['inbox', 'tasks', 'done'].includes(query.get('tab') ?? '') ? query.get('tab') : 'inbox') as Tab;
   const [taskDialog, setTaskDialog] = useState<{ task?: Task; thought?: Thought } | null>(null);
+  const sortParam = query.get('sort');
+  const [sorting, setSorting] = useState<{ startId: string | null } | null>(sortParam ? { startId: sortParam === '1' ? null : sortParam } : null);
   const inbox = db.thoughts.filter((t) => t.status === 'inbox');
+  const toSort = thoughtsToSort(db);
+  const closeSort = () => {
+    setSorting(null);
+    if (sortParam) navigate('/thoughts', { replace: true });
+  };
   const openTasks = db.tasks.filter((t) => t.status === 'open');
   const setTab = (t: Tab) => navigate(t === 'inbox' ? '/thoughts' : `/thoughts?tab=${t}`, { replace: true });
 
   return (
     <Page
       title="Thought parking lot"
-      lead="Everything that came up while you were focused. Sort it when you have a minute, not mid-session."
+      lead="Capture first, sort later. Give each thought an outcome: a task, a first step, a decision, a later date, or let it go."
       actions={
         <>
           <Button variant="outline" onClick={() => setTaskDialog({})}><IconTasks aria-hidden="true" /> New task</Button>
-          <Button variant="primary" onClick={openCapture}><IconPlus aria-hidden="true" /> Park a thought</Button>
+          <Button variant="outline" onClick={openCapture}><IconPlus aria-hidden="true" /> Park a thought</Button>
+          {toSort.length > 0 && <Button variant="primary" onClick={() => setSorting({ startId: null })}>Sort {toSort.length} <IconArrowRight aria-hidden="true" /></Button>}
         </>
       }
     >
       <div className="tabs" role="tablist" aria-label="Parking lot sections">
         <button role="tab" type="button" aria-selected={tab === 'inbox'} onClick={() => setTab('inbox')}>Inbox<span className="count num">{inbox.length}</span></button>
         <button role="tab" type="button" aria-selected={tab === 'tasks'} onClick={() => setTab('tasks')}>Tasks<span className="count num">{openTasks.length}</span></button>
-        <button role="tab" type="button" aria-selected={tab === 'done'} onClick={() => setTab('done')}>Done & archived</button>
+        <button role="tab" type="button" aria-selected={tab === 'done'} onClick={() => setTab('done')}>History</button>
       </div>
 
       <div role="tabpanel">
-        {tab === 'inbox' && <Inbox items={inbox} onConvert={(thought) => setTaskDialog({ thought })} />}
+        {tab === 'inbox' && <Inbox items={inbox} onConvert={(thought) => setTaskDialog({ thought })} onSort={(thought) => setSorting({ startId: thought.id })} />}
         {tab === 'tasks' && <Tasks items={openTasks} onEdit={(task) => setTaskDialog({ task })} />}
         {tab === 'done' && <Done />}
       </div>
 
+      <SortDialog open={!!sorting} onClose={closeSort} startId={sorting?.startId ?? null} />
       <TaskDialog open={!!taskDialog} onClose={() => setTaskDialog(null)} task={taskDialog?.task} fromThought={taskDialog?.thought} />
     </Page>
   );
 }
 
-const CAT_ICON: Record<ThoughtCategory, React.ReactNode> = { personal: <IconUser size={15} />, work: <IconLearning size={15} />, idea: <IconIdea size={15} />, choice: <IconChoice size={15} /> };
+const CAT_ICON: Record<ThoughtCategory, React.ReactNode> = { personal: <IconUser size={15} />, work: <IconWork size={15} />, idea: <IconIdea size={15} />, choice: <IconChoice size={15} /> };
 
-function Inbox({ items, onConvert }: { items: Thought[]; onConvert: (t: Thought) => void }) {
+function Inbox({ items, onConvert, onSort }: { items: Thought[]; onConvert: (t: Thought) => void; onSort: (t: Thought) => void }) {
   const store = useStore();
   const toast = useToast();
   const confirm = useConfirm();
   const db = useDb();
   const { openCapture } = useShell();
   const [cat, setCat] = useState<'all' | ThoughtCategory>('all');
-  const shown = items.filter((t) => cat === 'all' || t.category === cat);
+  const waitingIds = new Set(thoughtsToSort(db).map((x) => x.id));
+  const parked = parkedThoughts(db);
+  const shown = items.filter((t) => waitingIds.has(t.id) && (cat === 'all' || t.category === cat));
 
   const mark = (t: Thought, status: Thought['status'], msg: string) => {
     store.update((d) => updateThought(d, t.id, { status }));
@@ -79,7 +92,7 @@ function Inbox({ items, onConvert }: { items: Thought[]; onConvert: (t: Thought)
       <div className="chips" role="group" aria-label="Filter by type" style={{ marginBottom: 16 }}>
         {(['all', 'personal', 'work', 'idea', 'choice'] as const).map((c) => (
           <button key={c} type="button" className="chip" aria-pressed={cat === c} onClick={() => setCat(c)}>
-            {c === 'all' ? 'All' : CATEGORY_LABEL[c]} <span className="num">{c === 'all' ? items.length : items.filter((t) => t.category === c).length}</span>
+            {c === 'all' ? 'All' : CATEGORY_LABEL[c]} <span className="num">{c === 'all' ? waitingIds.size : items.filter((t) => waitingIds.has(t.id) && t.category === c).length}</span>
           </button>
         ))}
       </div>
@@ -98,18 +111,19 @@ function Inbox({ items, onConvert }: { items: Thought[]; onConvert: (t: Thought)
                   <span>{formatDateTime(t.createdAt)}</span>
                   {topic && <span>While focusing on {topic.title}</span>}
                   {t.dueDate && <span className={t.dueDate < today() ? 'warn-text' : undefined}>{formatDue(t.dueDate)}</span>}
+                  {t.decideBy && <span className={t.decideBy <= today() ? 'warn-text' : undefined}>Decide by {formatRelativeDay(t.decideBy).toLowerCase()}</span>}
+                  {t.workspaceId && db.workspaces.find((w) => w.id === t.workspaceId) && <span>{db.workspaces.find((w) => w.id === t.workspaceId)?.title}</span>}
+                  {ageInDays(t) >= 7 && <span>Waiting {ageInDays(t)} days</span>}
                 </p>
               </div>
               <div className="thought__actions">
-                <Button size="sm" variant="outline" onClick={() => onConvert(t)}>
-                  Make task <IconArrowRight aria-hidden="true" />
+                <Button size="sm" variant="outline" onClick={() => onSort(t)}>
+                  Sort <IconArrowRight aria-hidden="true" />
                 </Button>
-                <button type="button" className="tick" aria-label={`Mark “${t.title}” done`} title="Done" onClick={() => mark(t, 'done', 'Marked done')}>
-                  <IconCheck aria-hidden="true" />
-                </button>
                 <Menu
                   label={`${t.title} options`}
                   items={[
+                    { label: 'Make a task now', icon: <IconTasks />, onSelect: () => onConvert(t) },
                     { label: 'Archive', icon: <IconArchive />, onSelect: () => mark(t, 'archived', 'Archived') },
                     {
                       label: 'Delete…',
@@ -127,6 +141,21 @@ function Inbox({ items, onConvert }: { items: Thought[]; onConvert: (t: Thought)
           );
         })}
       </ul>
+      {shown.length === 0 && <EmptyState icon={<IconThoughts />} title="Nothing to sort right now">Everything left is parked until a later day.</EmptyState>}
+      {parked.length > 0 && (
+        <section className="mt-6" aria-labelledby="parked-h">
+          <h2 id="parked-h" className="h-label">Parked until later</h2>
+          <ul className="list list--boxed mt-3">
+            {parked.map((t) => (
+              <li key={t.id} className="list-item">
+                <span className="badge badge--outline">{formatDay(t.reviewOn as string, { withWeekday: false })}</span>
+                <span className="grow small truncate">{t.title}</span>
+                <Button size="sm" variant="ghost" onClick={() => store.update((d) => updateThought(d, t.id, { reviewOn: null }))}>Bring back now</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }
@@ -202,11 +231,13 @@ function Tasks({ items, onEdit }: { items: Task[]; onEdit: (t: Task) => void }) 
   );
 }
 
+const OUTCOME_LABEL: Record<NonNullable<Thought['outcome']>, string> = { task: 'Made a task', explore: 'First step', decided: 'Decided', archived: 'Archived', done: 'Done' };
+
 function Done() {
   const db = useDb();
   const store = useStore();
   const tasks = db.tasks.filter((t) => t.status !== 'open').sort((a, b) => (b.completedAt ?? b.createdAt).localeCompare(a.completedAt ?? a.createdAt));
-  const thoughts = db.thoughts.filter((t) => t.status === 'done' || t.status === 'archived' || t.status === 'scheduled');
+  const thoughts = db.thoughts.filter((t) => t.status !== 'inbox').sort((a, b) => (b.resolvedAt ?? b.createdAt).localeCompare(a.resolvedAt ?? a.createdAt));
   if (!tasks.length && !thoughts.length) return <EmptyState title="Nothing here yet">Completed and archived items collect here, so you can restore them if needed.</EmptyState>;
   return (
     <div className="two-col">
@@ -229,10 +260,13 @@ function Done() {
           {thoughts.length === 0 && <li className="list-item small muted">None</li>}
           {thoughts.map((t) => (
             <li key={t.id} className="list-item">
-              <span className={cx('badge', t.status === 'done' && 'badge--good', t.status === 'scheduled' && 'badge--info')}>{t.status === 'scheduled' ? 'Made a task' : t.status === 'done' ? 'Done' : 'Archived'}</span>
-              <span className="grow small truncate">{t.title}</span>
+              <span className={cx('badge', t.outcome === 'decided' && 'badge--good', (t.outcome === 'task' || t.outcome === 'explore') && 'badge--info')}>{OUTCOME_LABEL[t.outcome ?? (t.status === 'done' ? 'done' : 'archived')]}</span>
+              <span className="grow small">
+                <span className="truncate" style={{ display: 'block' }}>{t.title}</span>
+                {t.decision && <span className="muted clamp-2" style={{ display: 'block' }}>{t.decision}</span>}
+              </span>
               {t.status !== 'scheduled' && (
-                <Button size="sm" variant="ghost" onClick={() => store.update((d) => updateThought(d, t.id, { status: 'inbox' }))}><IconUndo aria-hidden="true" /> Back to inbox</Button>
+                <Button size="sm" variant="ghost" onClick={() => store.update((d) => updateThought(d, t.id, { status: 'inbox', outcome: null, resolvedAt: null, decision: '' }))}><IconUndo aria-hidden="true" /> Back to inbox</Button>
               )}
             </li>
           ))}

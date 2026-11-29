@@ -1,5 +1,5 @@
-// A small hash router. Hash URLs work everywhere this app is likely to live — a static host,
-// GitHub Pages, or the single-file preview opened straight from disk — and survive refreshes.
+// A small hash router. Hash URLs work everywhere this app is likely to live, a static host,
+// GitHub Pages, or the single-file preview opened straight from disk, and survive refreshes.
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 
 export interface Location {

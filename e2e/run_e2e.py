@@ -8,6 +8,7 @@ Requires: pip install playwright && playwright install chromium
 Each journey starts from a clean browser profile. Fails loudly on console errors or broken expectations.
 """
 import asyncio
+from datetime import datetime
 import os
 import pathlib
 import re
@@ -31,11 +32,13 @@ def watch(page: Page, label: str):
     page.on("pageerror", lambda e: errors.append(f"[{label}] pageerror: {e}"))
 
 
-async def new_page(browser, size="desktop", label="", scale=1):
+async def new_page(browser, size="desktop", label="", scale=1, at=None):
     w, h = SIZES[size]
     ctx = await browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=scale)
     page = await ctx.new_page()
     watch(page, label or size)
+    if at:
+        await page.clock.install(time=at)  # fixed start time so time-of-day rules cannot make a check flaky
     await page.goto(URL)
     return ctx, page
 
@@ -70,18 +73,18 @@ async def load_sample(page: Page):
 async def journey_today_and_nav(browser):
     ctx, page = await new_page(browser, label="today")
     await load_sample(page)
+    await expect(page.get_by_text("Sample data.", exact=False).first).to_be_visible()
+    ok("sample data is labelled on screen")
     nav = page.get_by_role("navigation", name="Main").first
     for label in ("Today", "Workspaces", "Focus", "Planner", "Mind reset"):
         await expect(nav.get_by_label(label)).to_be_visible()
     ok("primary navigation has the five items")
-    await expect(page.get_by_text("Continue where you left off")).to_be_visible()
+    await expect(page.get_by_role("heading", name=re.compile("What to do next|Continue where you left off"))).to_be_visible()
+    await expect(page.get_by_text("Suggested").first).to_be_visible()
     await expect(page.get_by_text("Today\u2019s priorities")).to_be_visible()
     await expect(page.get_by_text("Your plan")).to_be_visible()
     ok("Today shows resume, priorities and plan")
-    # priorities: choose three, a fourth is refused
-    await expect(page.get_by_text("2 of 3")).to_be_visible()
-    await page.get_by_role("button", name="Add another").click()
-    await page.locator(".menu-row").first.click()
+    # the sample already has three priorities chosen, so no fourth can be added
     await expect(page.get_by_text("3 of 3")).to_be_visible()
     await expect(page.get_by_text("That is enough for one day.")).to_be_visible()
     await expect(page.get_by_role("button", name=re.compile("Add another|Choose priorities"))).to_have_count(0)
@@ -93,9 +96,9 @@ async def journey_general_workspace(browser):
     ctx, page = await new_page(browser, label="general-workspace")
     await load_sample(page)
     await go(page, "/workspaces")
-    await expect(page.get_by_text("Studio website").first).to_be_visible()
+    await expect(page.get_by_text("Client website").first).to_be_visible()
     await expect(page.get_by_text("Find a new role").first).to_be_visible()
-    await expect(page.get_by_text("Cloud Fundamentals").first).to_be_visible()
+    await expect(page.get_by_text("Certification exam").first).to_be_visible()
     ok("sample data shows several kinds of workspace without mixing them")
     await page.get_by_text("Find a new role").first.click()
     await expect(page.get_by_role("heading", name="Find a new role").first).to_be_visible()
@@ -119,7 +122,8 @@ async def journey_focus_without_workspace(browser):
 
 
 async def journey_checkpoint_and_resume(browser):
-    ctx, page = await new_page(browser, label="checkpoint")
+    # Today only offers "Pick up where you left off" when no planned session is still ahead today, so start late in the evening.
+    ctx, page = await new_page(browser, label="checkpoint", at=datetime.now().strftime("%Y-%m-%dT22:00:00"))
     await load_sample(page)
     await go(page, "/focus")
     await page.get_by_role("button", name="Start focusing").click()
@@ -183,6 +187,77 @@ async def journey_mind_reset(browser):
     await ctx.close()
 
 
+async def journey_reset_plan(browser):
+    ctx, page = await new_page(browser, label="reset-plan")
+    await load_sample(page)
+    await go(page, "/reset")
+    await page.get_by_role("button", name=re.compile("Start with tasks|Pick up where you left off")).click()
+    add = page.get_by_label("Add a task")
+    await add.fill("Call the bank back")
+    await add.press("Enter")
+    await page.get_by_role("button", name=re.compile("Finish .Call the bank back. today")).click()
+    await page.get_by_role("button", name=re.compile("^Continue to")).first.click()
+    choice = page.get_by_label("Add a choice")
+    await choice.fill("Should I change accountant?")
+    await choice.press("Enter")
+    await page.get_by_role("button", name=re.compile("^Continue to")).first.click()
+    idea = page.get_by_label("Add an idea")
+    await idea.fill("A monthly care plan for clients")
+    await idea.press("Enter")
+    await page.get_by_role("button", name=re.compile("^Continue to")).first.click()
+    rel = page.get_by_label("Add something to release")
+    await rel.fill("Something I cannot control")
+    await rel.press("Enter")
+    await page.get_by_role("button", name="Let them go").click()
+    await expect(page.get_by_role("heading", name=re.compile("Here is what matters now"))).to_be_visible()
+    await expect(page.get_by_text("Start with", exact=True)).to_be_visible()
+    await expect(page.get_by_text("Today, fitted to your time")).to_be_visible()
+    before = await page.evaluate("JSON.parse(localStorage.getItem('restart.workspace')).schedule.length")
+    await shot(page, "reset-plan", full=True)
+    ok("the reset ends with a plan, not a receipt")
+    await page.get_by_role("button", name="Tomorrow").first.click()
+    await expect(page.get_by_text("Decide by tomorrow")).to_be_visible()
+    await page.get_by_role("button", name="Next week").last.click()
+    await expect(page.get_by_text("You will look at it again")).to_be_visible()
+    ok("a choice gets a decide-by day and an idea a later look, from the result page")
+    same = await page.evaluate("JSON.parse(localStorage.getItem('restart.workspace')).schedule.length")
+    assert same == before, "nothing is scheduled before approval"
+    await page.get_by_role("button", name=re.compile("Add (this|these) to my plan")).click()
+    await expect(page.get_by_text("Added to your plan", exact=True)).to_be_visible()
+    after = await page.evaluate("JSON.parse(localStorage.getItem('restart.workspace')).schedule.length")
+    assert after == before + 1, (before, after)
+    ok("the plan is added to the calendar only after approval")
+    await ctx.close()
+
+
+async def journey_sort_inbox(browser):
+    ctx, page = await new_page(browser, label="sort")
+    await load_sample(page)
+    await expect(page.get_by_text("A decision is due soon")).to_be_visible()
+    ok("Today points to the inbox only when it needs attention")
+    await go(page, "/thoughts")
+    await page.get_by_role("button", name=re.compile(r"^Sort \d+")).click()
+    dialog = page.get_by_role("dialog")
+    await expect(dialog.get_by_text("Sort what you parked")).to_be_visible()
+    await expect(dialog.get_by_text("Suggested:")).to_be_visible()
+    await shot(page, "sort-dialog")
+    # the choice with the nearest decide-by day comes first
+    await expect(dialog.get_by_text("Should I raise my rates for new clients?")).to_be_visible()
+    await dialog.get_by_role("button", name="I have decided").click()
+    await dialog.get_by_label("What did you decide?").fill("Yes, ten percent from January.")
+    await dialog.get_by_role("button", name="Record decision").click()
+    await expect(page.get_by_text("Decision recorded")).to_be_visible()
+    await dialog.get_by_role("button", name=re.compile("Stop sorting")).click()
+    ok("a choice is resolved with a recorded decision")
+    await go(page, "/thoughts?tab=done")
+    await expect(page.get_by_text("Yes, ten percent from January.")).to_be_visible()
+    await go(page, "/progress")
+    await expect(page.get_by_role("heading", name="What moved forward")).to_be_visible()
+    await expect(page.get_by_text("decisions made")).to_be_visible()
+    ok("Progress reports decisions and commitments, not just time")
+    await ctx.close()
+
+
 async def journey_data(browser):
     ctx, page = await new_page(browser, label="data")
     await load_sample(page)
@@ -191,7 +266,7 @@ async def journey_data(browser):
         await page.get_by_role("button", name=re.compile("Export backup")).click()
     path = await (await dl.value).path()
     text = pathlib.Path(path).read_text()
-    assert '"workspaces"' in text and '"version": 2' in text
+    assert '"workspaces"' in text and '"version": 3' in text
     ok("export writes a versioned file with workspaces")
     await ctx.close()
 
@@ -222,8 +297,8 @@ async def screenshots_all(browser):
         await no_horizontal_scroll(page, f"today {size}")
         for route, name in [
             ("/workspaces", "workspaces"),
-            ("/workspaces/sample-ws-site", "workspace-general"),
-            ("/workspaces/sample-ws-cloud", "workspace-learning"),
+            ("/workspaces/sample-ws-client", "workspace-general"),
+            ("/workspaces/sample-ws-exam", "workspace-learning"),
             ("/checkpoints", "places"),
             ("/planner", "planner"),
             ("/catch-up", "catchup"),
@@ -244,12 +319,12 @@ async def screenshots_all(browser):
 async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None, args=["--no-sandbox"])
-        for j in (journey_today_and_nav, journey_general_workspace, journey_focus_without_workspace, journey_checkpoint_and_resume, journey_timer_pause, journey_catchup, journey_mind_reset, journey_data, journey_migration, screenshots_all):
+        for j in (journey_today_and_nav, journey_general_workspace, journey_focus_without_workspace, journey_checkpoint_and_resume, journey_timer_pause, journey_catchup, journey_mind_reset, journey_reset_plan, journey_sort_inbox, journey_data, journey_migration, screenshots_all):
             print(j.__name__)
             try:
                 await j(browser)
             except Exception as e:  # report every failure, not just the first
-                failed.append(f"{j.__name__}: {str(e).splitlines()[0][:200]}")
+                failed.append(f"{j.__name__}: {" ".join(str(e).split())[:320]}")
                 print(f"  FAIL {failed[-1]}")
         await browser.close()
     print(f"\n{len(passed)} checks passed, {len(failed)} failed")

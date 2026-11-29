@@ -94,8 +94,8 @@ export function PlaceDialog({ open, onClose, workspaceId = null, taskId = null, 
           </div>
         )}
         {area('covered', 'What I worked on', 2)}
-        {area('completed', 'What I completed', 2)}
-        {area('unresolved', 'What is still unresolved', 2)}
+        {area('completed', 'What I completed', 2, 'e.g. Sent the proposal')}
+        {area('unresolved', 'What is still unresolved', 2, 'e.g. Waiting for finance to confirm the wording')}
         <div className="form-grid">
           {area('position', 'Where I stopped', 2, 'e.g. Finished the homepage layout')}
           {area('nextAction', 'What I should do next', 2)}

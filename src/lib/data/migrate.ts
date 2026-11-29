@@ -5,8 +5,9 @@
 //   v0  pre-versioned drafts ("currentSession", "parkingLot")
 //   v1  courses, modules, topics, study sessions
 //   v2  workspaces (general or learning), optional sections, tasks, focus sessions, general checkpoints
+//   v3  thought outcomes: workspace link, revisit and decide-by dates, outcome, decision, resolved and updated times
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -68,6 +69,25 @@ function v1to2(raw: Obj): Obj {
   return { ...rest, version: 2, workspaces, sections, topics, checkpoints, sessions, tasks, thoughts, schedule, deadlines, activeSession, preferences: prefs, meta };
 }
 
+function v2to3(raw: Obj): Obj {
+  const thoughts = arr(raw.thoughts).map((t) => {
+    const status = t.status;
+    const created = typeof t.createdAt === 'string' ? t.createdAt : new Date().toISOString();
+    return {
+      workspaceId: null,
+      reviewOn: null,
+      decideBy: null,
+      decision: '',
+      // Existing resolved thoughts keep a sensible outcome so history reads correctly.
+      outcome: status === 'scheduled' ? 'task' : status === 'done' ? 'done' : status === 'archived' ? 'archived' : null,
+      resolvedAt: status === 'inbox' ? null : created,
+      updatedAt: created,
+      ...t,
+    };
+  });
+  return { ...raw, version: 3, thoughts };
+}
+
 export interface MigrationResult {
   data: Obj;
   /** Version the data had before migrating; equals SCHEMA_VERSION when nothing changed. */
@@ -83,5 +103,6 @@ export function migrateRaw(raw: Obj, problems: string[]): MigrationResult {
   let data = raw;
   if (from < 1) data = v0to1(data);
   if (from < 2) data = v1to2(data);
+  if (from < 3) data = v2to3(data);
   return { data, from };
 }

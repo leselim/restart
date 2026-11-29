@@ -5,10 +5,10 @@
 //     horizon (or overdue) and not already on the calendar.
 //  2. Rank by: overdue first → earliest due date → importance → how many topics it unlocks → original date.
 //     Prerequisites are then moved ahead of the topics that depend on them.
-//  3. Place items into FREE time inside the learner's availability only. Nothing is ever squeezed in by
+//  3. Place items into FREE time inside the person's availability only. Nothing is ever squeezed in by
 //     assuming extra hours, and existing plans are never overwritten.
 //  4. Anything that does not fit is reported with the reason, plus concrete trade-offs to choose from.
-//  5. Nothing changes until the learner approves the plan.
+//  5. Nothing changes until the person approves the plan.
 import type { AvailabilityWindow, Database, ID, Importance, LocalDate, ScheduleEntry } from '../types';
 import { addDays, clockToMinutes, compareDates, diffDays, formatDay, formatMinutes, minutesToClock, today } from '../dates';
 import { uid } from '../id';
@@ -64,7 +64,7 @@ export interface CatchUpPlan {
   placements: Placement[];
   unplaced: Unplaced[];
   suggestions: Suggestion[];
-  /** True when the learner had no availability set and a daily allowance was used instead. */
+  /** True when the person had no availability set and a daily allowance was used instead. */
   usedFallbackWindows: boolean;
 }
 

@@ -167,6 +167,13 @@ export const thoughtSchema = z.object({
   createdAt: iso,
   capturedInSessionId: z.string().nullable().catch(null),
   taskId: z.string().nullable().catch(null),
+  workspaceId: z.string().nullable().catch(null),
+  reviewOn: localDate.nullable().catch(null),
+  decideBy: localDate.nullable().catch(null),
+  outcome: z.enum(['task', 'explore', 'decided', 'archived', 'done']).nullable().catch(null),
+  decision: text,
+  resolvedAt: iso.nullable().catch(null),
+  updatedAt: iso.catch(() => new Date().toISOString()),
   sample,
 });
 

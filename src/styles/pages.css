@@ -90,7 +90,6 @@
 
 .promo { min-height: 236px; display: flex; flex-direction: column; padding: 26px 24px 24px; }
 .promo__title { font-family: var(--font-display); font-weight: 700; font-size: 1.4rem; line-height: 1.32; letter-spacing: -0.02em; color: #fff; max-width: 15ch; }
-.promo .serif-pill { font-size: 1.12em; }
 .promo p { max-width: 34ch; }
 .promo .row:last-of-type { margin-top: auto; padding-top: 20px; }
 
@@ -386,14 +385,13 @@
 .onboard__card--welcome { width: min(720px, 100%); gap: 0; }
 .onboard__headline { font-size: clamp(2rem, 1.4rem + 2.6vw, 3.1rem); line-height: 1.12; letter-spacing: -0.035em; font-weight: 800; margin-top: 40px; max-width: 16ch; }
 .onboard__headline:focus, .onboard__title:focus { outline: none; }
-.onboard__headline .serif-pill { font-weight: 400; font-size: 1.04em; padding: 0 0.32em 0.04em; }
 .onboard__lead { color: var(--ink-3); margin-top: 14px; max-width: 54ch; }
 .onboard__top { display: flex; align-items: center; justify-content: space-between; }
 .onboard__title { font-size: clamp(1.5rem, 1.25rem + 1vw, 1.9rem); margin-top: 10px; }
 .onboard__card .onboard__lead.small { margin-top: -8px; }
 .onboard__body { margin-top: 6px; }
-.onboard__course { padding: 16px; border-radius: var(--r-md); background: var(--surface-2); display: flex; flex-direction: column; gap: 12px; }
-.onboard__course .input, .onboard__course .textarea { background: var(--canvas); }
+.onboard__workspace { padding: 16px; border-radius: var(--r-md); background: var(--surface-2); display: flex; flex-direction: column; gap: 12px; }
+.onboard__workspace .input, .onboard__workspace .textarea { background: var(--canvas); }
 .onboard__foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); margin-top: 8px; flex-wrap: wrap; }
 @media (max-width: 560px) { .onboard { padding: 0; place-items: stretch; } .onboard__card { border-radius: 0; border: 0; min-height: 100dvh; } .onboard__foot .row { flex: 1; justify-content: flex-end; } }
 
@@ -431,7 +429,6 @@
 .reset__eyebrow { display: flex; align-items: center; gap: 10px; font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
 .reset__tag { padding: 3px 10px; border-radius: var(--r-pill); background: var(--sky); color: var(--sky-ink); letter-spacing: 0.06em; }
 .reset__title { margin-top: 16px; font-size: clamp(1.7rem, 1.25rem + 1.7vw, 2.5rem); font-weight: 700; letter-spacing: -0.032em; line-height: 1.08; max-width: 20ch; text-wrap: balance; outline: none; }
-.reset__title .serif-pill { font-size: 1.05em; }
 .reset__lead { margin-top: 14px; max-width: 54ch; color: var(--ink-3); font-size: 1rem; line-height: 1.6; }
 .reset__work { margin-top: 28px; display: flex; flex-direction: column; gap: 14px; }
 .reset__count { min-height: 1.5em; }
@@ -483,3 +480,16 @@
 .reset-box__name { grid-area: name; font-size: var(--fs-sm); font-weight: 600; }
 .reset-box__count { grid-area: count; font-family: var(--font-display); font-weight: 700; font-size: 1.375rem; line-height: 1; letter-spacing: -0.02em; }
 .reset-box.is-active { box-shadow: inset 0 0 0 1.5px var(--tint-ink); transform: translateY(-1px); }
+
+/* Recommendation reasons and alternatives */
+.because { list-style: none; padding: 0; margin: 2px 0 0; display: grid; gap: 2px; font-size: var(--fs-sm); color: var(--accent-ink); }
+.resume-card__alt { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(18, 35, 58, 0.12); font-size: var(--fs-xs); color: #4a5c80; }
+.resume-card__alt ul { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 4px; }
+
+/* Mind reset result: a plan, not a receipt */
+.rplan__block { padding: 18px 0; border-top: 1px solid var(--line); }
+.rplan__block:first-of-type { border-top: 0; }
+.rplan__big { font-size: var(--fs-h3, 20px); font-weight: 600; letter-spacing: -0.01em; margin: 4px 0 6px; }
+.rplan__list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
+.rplan__list li { display: grid; gap: 4px; }
+.rplan .because { color: var(--ink-2); }

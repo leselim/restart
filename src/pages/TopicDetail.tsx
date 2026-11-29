@@ -111,7 +111,7 @@ function TopicView({ workspaceId, topicId }: { workspaceId: string; topicId: str
     <Page
       title={topic.title}
       breadcrumbs={[
-        { label: 'My learning', to: '/workspaces' },
+        { label: 'Workspaces', to: '/workspaces' },
         { label: workspace.title, to: `/workspaces/${workspace.id}` },
         { label: mod?.title ?? 'Topic' },
       ]}
@@ -221,7 +221,7 @@ function TopicView({ workspaceId, topicId }: { workspaceId: string; topicId: str
               <dd>{mod?.title}</dd>
               <dt>Estimate</dt>
               <dd className="num">{formatMinutes(topic.estimateMinutes)}</dd>
-              <dt>Studied</dt>
+              <dt>Focus time</dt>
               <dd className="num">{formatMinutes(minutes)} over {sessions.length} session{sessions.length === 1 ? '' : 's'}</dd>
             </dl>
           </section>

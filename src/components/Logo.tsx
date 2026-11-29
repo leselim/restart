@@ -1,5 +1,5 @@
 // RESTART identity.
-// Mark: a heavy lowercase "r" with a small square held at the end of its arm — the square is your saved place,
+// Mark: a heavy lowercase "r" with a small square held at the end of its arm, the square is your saved place,
 // set apart from the letter the way a bookmark sits just outside the page.
 // Wordmark: "re" in a quieter grey, "start" in full ink. Starting again, without ornament.
 
